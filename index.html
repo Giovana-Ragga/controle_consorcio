@@ -339,6 +339,9 @@
         <select class="filter" id="filterEmpresa">
           <option value="">Todas as empresas</option>
         </select>
+        <select class="filter" id="filterStatus">
+          <option value="">Todos os status</option>
+        </select>
       </div>
       <div class="table-wrap">
         <table>
@@ -352,6 +355,7 @@
               <th class="num">Pago</th>
               <th class="num">Pendente</th>
               <th>Final</th>
+              <th>Status</th>
               <th>Prioridade</th>
             </tr>
           </thead>
@@ -458,8 +462,11 @@
   // Painel mostra só cotas em andamento — quitadas e canceladas ficam
   // de fora de todos os cálculos e listagens (KPIs, carteira, resumo
   // por bem, composição e cronograma).
+  // Painel mostra tudo que não foi cancelado — quitadas voltam a
+  // aparecer (histórico real de pagamento), só cotas canceladas
+  // ficam de fora.
   function visiveis(){
-    return consorcios.filter(c => c.statusFinanceiro === 'Em dia');
+    return consorcios.filter(c => c.statusFinanceiro !== 'Cancelada');
   }
 
   const ICON = {
@@ -483,9 +490,11 @@
     const totalPago = list.reduce((a,c)=>a+c.valorPago,0);
     const totalPendente = list.reduce((a,c)=>a+c.valorPendente,0);
     const totalAtrasado = list.reduce((a,c)=>a+c.valorAtrasado,0);
-    const parcelaMensal = list.reduce((a,c)=>a+c.valorParcela,0);
+    const ativas = list.filter(c=>c.statusFinanceiro==='Em dia');
+    const parcelaMensal = ativas.reduce((a,c)=>a+c.valorParcela,0);
+    const quitadas = list.filter(c=>c.statusFinanceiro==='Quitado').length;
     const progressoMedio = list.length ? list.reduce((a,c)=>a+c.andamento,0)/list.length : 0;
-    return {totalPago, totalPendente, totalAtrasado, parcelaMensal, progressoMedio, total:list.length};
+    return {totalPago, totalPendente, totalAtrasado, parcelaMensal, quitadas, ativasCount:ativas.length, progressoMedio, total:list.length};
   }
 
   function computeBens(list){
@@ -497,7 +506,7 @@
     return Object.values(byBem).map(b=>{
       const pago = b.cotas.reduce((a,c)=>a+c.valorPago,0);
       const pendente = b.cotas.reduce((a,c)=>a+c.valorPendente,0);
-      const parcelaMensal = b.cotas.reduce((a,c)=>a+c.valorParcela,0);
+      const parcelaMensal = b.cotas.filter(c=>c.statusFinanceiro==='Em dia').reduce((a,c)=>a+c.valorParcela,0);
       const comData = b.cotas.filter(c=>c.parcelaFinal);
       const inicioEstimado = comData.length
         ? comData.map(c=>subMonths(parseISO(c.parcelaFinal), c.parcelasTotais-1)).sort((a,b2)=>a-b2)[0]
@@ -519,10 +528,10 @@
   function renderKpis(){
     const k = computeKpis(visiveis());
     document.getElementById('kpiGrid').innerHTML = `
-      <div class="kpi"><div class="label">Cotas ativas</div><div class="value">${k.total}</div><div class="sub">em acompanhamento mensal</div></div>
-      <div class="kpi"><div class="label">Total pago</div><div class="value green">${brl(k.totalPago)}</div><div class="sub">cotas ativas</div></div>
+      <div class="kpi"><div class="label">Total de cotas</div><div class="value">${k.total}</div><div class="sub">${k.ativasCount} ativas &middot; ${k.quitadas} quitadas</div></div>
+      <div class="kpi"><div class="label">Total pago</div><div class="value green">${brl(k.totalPago)}</div><div class="sub">${k.quitadas} cota(s) quitada(s)</div></div>
       <div class="kpi"><div class="label">Saldo pendente</div><div class="value">${brl(k.totalPendente)}</div><div class="sub">a vencer</div></div>
-      <div class="kpi"><div class="label">Parcela mensal total</div><div class="value gold">${brl(k.parcelaMensal)}</div><div class="sub">${k.total} cota(s)</div></div>
+      <div class="kpi"><div class="label">Parcela mensal total</div><div class="value gold">${brl(k.parcelaMensal)}</div><div class="sub">${k.ativasCount} cota(s) ativas</div></div>
       <div class="kpi"><div class="label">Em atraso</div><div class="value">${brl(k.totalAtrasado)}</div><div class="sub">tudo em dia</div></div>
       <div class="kpi"><div class="label">Progresso médio</div><div class="value gold">${pct(k.progressoMedio)}</div><div class="sub">${k.total} cota(s)</div></div>
     `;
@@ -562,9 +571,13 @@
      RENDER: Carteira
   ========================================================= */
   function populateFilters(){
-    const empresas = [...new Set(visiveis().map(c=>c.empresa))].sort();
+    const list = visiveis();
+    const empresas = [...new Set(list.map(c=>c.empresa))].sort();
+    const statuses = [...new Set(list.map(c=>c.statusFinanceiro))];
     document.getElementById('filterEmpresa').innerHTML = '<option value="">Todas as empresas</option>' +
       empresas.map(e=>`<option value="${e}">${e}</option>`).join('');
+    document.getElementById('filterStatus').innerHTML = '<option value="">Todos os status</option>' +
+      statuses.map(s=>`<option value="${s}">${s}</option>`).join('');
   }
 
   function matchesSearch(c, term){
@@ -576,15 +589,17 @@
   function renderCarteira(){
     const term = document.getElementById('searchInput').value.trim();
     const empresa = document.getElementById('filterEmpresa').value;
+    const status = document.getElementById('filterStatus').value;
 
     const rows = visiveis()
       .filter(c => matchesSearch(c, term))
       .filter(c => !empresa || c.empresa === empresa)
+      .filter(c => !status || c.statusFinanceiro === status)
       .sort((a,b) => b.andamento - a.andamento);
 
     const body = document.getElementById('carteiraBody');
     if(rows.length === 0){
-      body.innerHTML = '<tr class="empty-row"><td colspan="9">Nenhuma cota encontrada com esses filtros.</td></tr>';
+      body.innerHTML = '<tr class="empty-row"><td colspan="10">Nenhuma cota encontrada com esses filtros.</td></tr>';
       return;
     }
     body.innerHTML = rows.map(c => `
@@ -602,6 +617,7 @@
         <td class="num" data-label="Pago">${pagoDisplay(c)}</td>
         <td class="num" data-label="Pendente">${pendenteDisplay(c)}</td>
         <td class="mono" data-label="Final">${c.parcelaFinal ? fmtDate(parseISO(c.parcelaFinal)) : '—'}</td>
+        <td data-label="Status">${statusBadge(c.statusFinanceiro)}</td>
         <td data-label="Prioridade">${prioridadeBadge(c.prioridade)}</td>
       </tr>
     `).join('');
@@ -872,6 +888,7 @@
     populateFilters();
     document.getElementById('searchInput').value = '';
     document.getElementById('filterEmpresa').value = '';
+    document.getElementById('filterStatus').value = '';
     renderKpis();
     renderBens();
     renderCarteira();
@@ -959,6 +976,7 @@
 
   document.getElementById('searchInput').addEventListener('input', renderCarteira);
   document.getElementById('filterEmpresa').addEventListener('change', renderCarteira);
+  document.getElementById('filterStatus').addEventListener('change', renderCarteira);
 
 })();
 </script>

@@ -26,6 +26,8 @@
     --success-soft:rgba(63,217,142,.12);
     --danger:#F1685F;
     --danger-soft:rgba(241,104,95,.12);
+    --warning:#E8B93F;
+    --warning-soft:rgba(232,185,63,.12);
     --pendente:#454C58;
     --radius:14px;
     --radius-sm:9px;
@@ -111,8 +113,9 @@
   .kpi-grid{display:grid; grid-template-columns:repeat(6,1fr); gap:12px;}
   .kpi{
     background:var(--panel); border:1px solid var(--border); border-radius:var(--radius);
-    padding:16px 16px 14px;
+    padding:16px 16px 14px; cursor:pointer; transition:border-color .15s, transform .15s;
   }
+  .kpi:hover{border-color:var(--brand); transform:translateY(-1px);}
   .kpi .label{font-size:11.5px; color:var(--text-muted); letter-spacing:.02em;}
   .kpi .value{font-family:var(--font-mono); font-size:20px; font-weight:600; margin-top:8px; color:var(--text); letter-spacing:-.01em;}
   .kpi .value.gold{color:var(--brand-strong);}
@@ -120,23 +123,26 @@
   .kpi .sub{font-size:11px; color:var(--text-faint); margin-top:5px;}
 
   /* ---------- Bens ---------- */
-  .bens-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:14px;}
+  .bens-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px; align-items:start;}
   .bem-card.pendente-card{border-style:dashed;}
   .bem-icon.muted{color:var(--text-muted); background:var(--panel-2);}
   .bem-card{
     background:var(--panel); border:1px solid var(--border); border-radius:var(--radius);
-    padding:18px; display:flex; flex-direction:column; gap:12px; cursor:pointer;
-    transition:border-color .15s, transform .15s;
+    transition:border-color .15s, box-shadow .2s;
   }
-  .bem-card:hover{border-color:var(--brand); transform:translateY(-1px);}
+  .bem-card:hover{border-color:var(--brand);}
+  .bem-card.expanded{box-shadow:0 16px 40px rgba(0,0,0,.35);}
+  .bem-card-head{padding:18px; display:flex; flex-direction:column; gap:12px; cursor:pointer;}
   .bem-card .head{display:flex; align-items:center; gap:10px;}
   .bem-icon{
     width:34px; height:34px; border-radius:9px; background:var(--brand-soft-2);
     display:flex; align-items:center; justify-content:center; color:var(--brand-strong); flex-shrink:0;
   }
-  .bem-card .titles{line-height:1.25;}
+  .bem-card .titles{line-height:1.25; flex:1;}
   .bem-card .titles .t{font-family:var(--font-display); font-weight:600; font-size:14.5px;}
   .bem-card .titles .s{font-size:11.5px; color:var(--text-muted);}
+  .bem-chevron{color:var(--text-faint); transition:transform .25s ease; flex-shrink:0;}
+  .bem-card.expanded .bem-chevron{transform:rotate(180deg); color:var(--brand-strong);}
   .bem-bar{height:8px; border-radius:5px; background:var(--pendente); overflow:hidden;}
   .bem-bar > span{display:block; height:100%; background:linear-gradient(90deg,var(--brand),var(--brand-strong));}
   .bem-row{display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted);}
@@ -144,6 +150,44 @@
   .bem-foot{display:flex; align-items:center; justify-content:space-between; margin-top:2px;}
   .bem-pct{font-family:var(--font-mono); font-weight:600; color:var(--brand-strong); font-size:13px;}
   .ver-painel{font-size:12px; color:var(--brand-strong); display:flex; align-items:center; gap:4px;}
+
+  .bem-vencimento{
+    display:flex; align-items:center; gap:7px; font-size:11.5px; color:var(--text-muted);
+    background:var(--panel-2); border:1px solid var(--border-soft); border-radius:8px; padding:8px 10px;
+  }
+  .bem-vencimento .venc-value{margin-left:auto; font-family:var(--font-mono); color:var(--text); font-weight:500;}
+  .dot{display:inline-block; width:8px; height:8px; border-radius:50%; flex-shrink:0;}
+  .dot.verde{background:var(--success); box-shadow:0 0 0 3px var(--success-soft);}
+  .dot.amarelo{background:var(--warning); box-shadow:0 0 0 3px var(--warning-soft);}
+  .dot.vermelho{background:var(--danger); box-shadow:0 0 0 3px var(--danger-soft);}
+
+  .bem-expanded{max-height:0; overflow:hidden; transition:max-height .38s ease;}
+  .bem-card.expanded .bem-expanded{max-height:50vh; overflow-y:auto;}
+  .bem-expanded-inner{padding:0 18px 20px; display:flex; flex-direction:column; gap:16px;}
+  .exp-section{background:var(--panel-2); border:1px solid var(--border-soft); border-radius:11px; padding:16px 17px;}
+  .exp-section-title{
+    display:flex; align-items:center; gap:8px; font-size:11.5px; text-transform:uppercase; letter-spacing:.06em;
+    color:var(--brand-strong); font-weight:600; margin-bottom:12px;
+  }
+  .exp-section-title svg{opacity:.9;}
+
+  .patrimonio-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:14px;}
+  .patr-item .l{font-size:10.8px; color:var(--text-faint); text-transform:uppercase; letter-spacing:.04em; display:block; margin-bottom:6px;}
+  .patr-item b{font-family:var(--font-mono); font-size:15px; font-weight:600; color:var(--text);}
+  .patr-note{display:block; font-size:10.8px; color:var(--text-faint); margin-top:4px; font-family:var(--font-body);}
+  .patr-item.destaque{border-radius:9px; padding:10px 12px; margin:-10px -12px 0 0;}
+  .patr-item.destaque.positivo{background:var(--success-soft);}
+  .patr-item.destaque.negativo{background:var(--danger-soft);}
+  .patr-item.destaque.positivo b{color:var(--success);}
+  .patr-item.destaque.negativo b{color:var(--danger);}
+  .patr-pct{display:block; font-family:var(--font-mono); font-size:11.5px; margin-top:3px;}
+  .fipe-edit{display:flex; align-items:center; gap:5px; background:var(--panel); border:1px solid var(--border); border-radius:7px; padding:5px 9px; margin-top:2px;}
+  .fipe-edit .prefix{font-family:var(--font-mono); font-size:12px; color:var(--text-faint);}
+  .fipe-edit input{
+    background:transparent; border:none; outline:none; color:var(--text); font-family:var(--font-mono);
+    font-size:14px; font-weight:600; width:100%;
+  }
+  .fipe-edit:focus-within{border-color:var(--brand);}
 
   /* ---------- Carteira ---------- */
   .toolbar{display:flex; gap:10px; margin-bottom:14px; flex-wrap:wrap;}
@@ -469,10 +513,61 @@
     return consorcios.filter(c => c.statusFinanceiro !== 'Cancelada');
   }
 
+  /* =========================================================
+     FIPE (por bem alienado) — editável, persistido no navegador.
+     "Renault Master Furgão L3 Diesel 2024/2025" é a referência da
+     Van Fábrica (nome bate com "furgão de fábrica"); Van Vespa e
+     Caminhão Vespa ficam editáveis sem valor padrão, exceto o nome
+     de referência do caminhão (Volkswagen 10.160), que a usuária
+     informou explicitamente.
+  ========================================================= */
+  const FIPE_STORAGE_KEY = 'vespaConsorcio.fipe.v1';
+  let fipeData = {
+    'VAN FÁBRICA': {valor: 218562.00, veiculo: 'Renault Master Furgão L3 Diesel 2024/2025'},
+    'VAN VESPA': {valor: null, veiculo: ''},
+    'CAMINHÃO VESPA': {valor: null, veiculo: 'Volkswagen 10.160 4x2 2017/2018'}
+  };
+  try{
+    const savedFipe = localStorage.getItem(FIPE_STORAGE_KEY);
+    if(savedFipe){
+      const parsed = JSON.parse(savedFipe);
+      Object.keys(parsed).forEach(k => { fipeData[k] = Object.assign({}, fipeData[k], parsed[k]); });
+    }
+  }catch(e){ console.warn('Não foi possível ler FIPE salvo localmente:', e); }
+
+  function parseMoneyInput(v){
+    if(v == null) return null;
+    const cleaned = v.toString().trim().replace(/[R$\s]/g,'').replace(/\./g,'').replace(',', '.');
+    if(cleaned === '') return null;
+    const n = Number(cleaned);
+    return isNaN(n) ? null : n;
+  }
+
+  /* Próximo vencimento de um grupo de cotas: menor data (dia do mês,
+     projetado a partir de hoje) entre as cotas ativas (Em dia). */
+  function proximoVencimento(cotas){
+    const hoje = new Date(); hoje.setHours(0,0,0,0);
+    let melhor = null;
+    cotas.filter(c => c.statusFinanceiro === 'Em dia' && c.diaVencimento).forEach(c => {
+      let d = new Date(hoje.getFullYear(), hoje.getMonth(), c.diaVencimento);
+      if(d < hoje) d = new Date(hoje.getFullYear(), hoje.getMonth()+1, c.diaVencimento);
+      if(!melhor || d < melhor.data) melhor = {data:d, valor:c.valorParcela};
+    });
+    if(!melhor) return null;
+    const diffDias = Math.round((melhor.data - hoje) / 86400000);
+    const cor = diffDias <= 7 ? 'vermelho' : (diffDias <= 15 ? 'amarelo' : 'verde');
+    return {data:melhor.data, valor:melhor.valor, diffDias, cor};
+  }
+
   const ICON = {
     van: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 8h13v9H2z"/><path d="M15 11h4l3 3v3h-7z"/><circle cx="6" cy="18" r="1.6"/><circle cx="18" cy="18" r="1.6"/></svg>',
     truck: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 6h11v10H1z"/><path d="M12 10h5l4 3v3h-9z"/><circle cx="5.5" cy="18" r="1.6"/><circle cx="17.5" cy="18" r="1.6"/></svg>',
-    chevron: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="9 6 15 12 9 18"/></svg>'
+    chevron: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="9 6 15 12 9 18"/></svg>',
+    wallet: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h13a1 1 0 0 1 1 1v3"/><path d="M3 7v10a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-7a1 1 0 0 0-1-1H6a2 2 0 0 1 0-4"/><circle cx="17" cy="14" r="1.3"/></svg>',
+    card: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg>',
+    list: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="14" y2="18"/></svg>',
+    chart: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 17 9 11 13 15 21 6"/><polyline points="15 6 21 6 21 12"/></svg>',
+    history: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 9 8 9"/><path d="M12 7v5l3.5 2"/></svg>'
   };
 
   function statusBadge(s){
@@ -528,42 +623,184 @@
   function renderKpis(){
     const k = computeKpis(visiveis());
     document.getElementById('kpiGrid').innerHTML = `
-      <div class="kpi"><div class="label">Total de cotas</div><div class="value">${k.total}</div><div class="sub">${k.ativasCount} ativas &middot; ${k.quitadas} quitadas</div></div>
-      <div class="kpi"><div class="label">Total pago</div><div class="value green">${brl(k.totalPago)}</div><div class="sub">${k.quitadas} cota(s) quitada(s)</div></div>
-      <div class="kpi"><div class="label">Saldo pendente</div><div class="value">${brl(k.totalPendente)}</div><div class="sub">a vencer</div></div>
-      <div class="kpi"><div class="label">Parcela mensal total</div><div class="value gold">${brl(k.parcelaMensal)}</div><div class="sub">${k.ativasCount} cota(s) ativas</div></div>
-      <div class="kpi"><div class="label">Em atraso</div><div class="value">${brl(k.totalAtrasado)}</div><div class="sub">tudo em dia</div></div>
-      <div class="kpi"><div class="label">Progresso médio</div><div class="value gold">${pct(k.progressoMedio)}</div><div class="sub">${k.total} cota(s)</div></div>
+      <div class="kpi" data-kpi="total"><div class="label">Total de cotas</div><div class="value">${k.total}</div><div class="sub">${k.ativasCount} ativas &middot; ${k.quitadas} quitadas</div></div>
+      <div class="kpi" data-kpi="pago"><div class="label">Total pago</div><div class="value green">${brl(k.totalPago)}</div><div class="sub">${k.quitadas} cota(s) quitada(s)</div></div>
+      <div class="kpi" data-kpi="pendente"><div class="label">Saldo pendente</div><div class="value">${brl(k.totalPendente)}</div><div class="sub">a vencer</div></div>
+      <div class="kpi" data-kpi="parcela"><div class="label">Parcela mensal total</div><div class="value gold">${brl(k.parcelaMensal)}</div><div class="sub">${k.ativasCount} cota(s) ativas</div></div>
+      <div class="kpi" data-kpi="atraso"><div class="label">Em atraso</div><div class="value">${brl(k.totalAtrasado)}</div><div class="sub">tudo em dia</div></div>
+      <div class="kpi" data-kpi="progresso"><div class="label">Progresso médio</div><div class="value gold">${pct(k.progressoMedio)}</div><div class="sub">${k.total} cota(s)</div></div>
     `;
+    document.querySelectorAll('.kpi').forEach(el=>{
+      el.addEventListener('click', ()=> openKpiSheet(el.dataset.kpi));
+    });
   }
 
   /* =========================================================
      RENDER: Bens
   ========================================================= */
   let bensCache = [];
+  let expandedBens = new Set();
+
+  function buildResumoFinanceiro(b, venc){
+    const vencHtml = venc
+      ? `<span class="dot ${venc.cor}"></span> ${fmtDate(venc.data)} &middot; ${brl(venc.valor)}`
+      : '—';
+    return `
+      <div class="sheet-kpis">
+        <div class="sheet-kpi"><div class="l">Pago</div><div class="v" style="color:var(--success)">${brl(b.pago)}</div></div>
+        <div class="sheet-kpi"><div class="l">Pendente</div><div class="v">${brl(b.pendente)}</div></div>
+        <div class="sheet-kpi"><div class="l">Parcela mensal</div><div class="v" style="color:var(--brand-strong)">${brl(b.parcelaMensal)}</div></div>
+        <div class="sheet-kpi"><div class="l">Próximo vencimento</div><div class="v" style="font-size:13px">${vencHtml}</div></div>
+      </div>`;
+  }
+
+  function buildParcelasSection(cotas){
+    return cotas.map(c => `
+      <div class="cota-card" data-cid="${c.id}">
+        <div class="row1">
+          <span class="id">G${c.grupo} C${c.cota}</span>
+          <span class="pct">${pct(c.andamento)}</span>
+        </div>
+        <div class="veh">${c.bemVinculado}</div>
+        <div class="cota-detail">
+          <div class="dr"><span>Sócio</span><b>${c.socio}</b></div>
+          <div class="dr"><span>Banco</span><b>${c.banco}</b></div>
+          <div class="dr"><span>Situação</span><b>${c.situacao}</b></div>
+          <div class="dr"><span>Parcelas</span><b>${c.parcelasPagas}/${c.parcelasTotais} (${c.parcelasRestantes} restantes)</b></div>
+          <div class="dr"><span>Parcela mensal</span><b>${brl(c.valorParcela)}</b></div>
+          <div class="dr"><span>Pago</span><b>${pagoDisplay(c)}</b></div>
+          <div class="dr"><span>Pendente</span><b>${pendenteDisplay(c)}</b></div>
+          <div class="dr"><span>Parcela final</span><b>${c.parcelaFinal ? fmtDate(parseISO(c.parcelaFinal)) : '—'}</b></div>
+          <div class="dr"><span>Status</span><b>${c.statusFinanceiro}</b></div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function buildPatrimonioSection(b){
+    const info = fipeData[b.nome] || {valor:null, veiculo:''};
+    const valorUtilizadoTotal = b.cotas.reduce((a,c)=>a+(c.valorUtilizado||0),0);
+    const fipeValor = info.valor || 0;
+    const diferenca = fipeValor - valorUtilizadoTotal;
+    const diferencaPct = valorUtilizadoTotal ? (diferenca/valorUtilizadoTotal*100) : 0;
+    const temComparacao = info.valor != null && valorUtilizadoTotal > 0;
+    return `
+      <div class="patrimonio-grid">
+        <div class="patr-item">
+          <span class="l">Valor FIPE</span>
+          <div class="fipe-edit">
+            <span class="prefix">R$</span>
+            <input type="text" class="fipe-input" data-bem="${b.nome}" value="${info.valor!=null ? info.valor.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}) : ''}" placeholder="0,00" inputmode="decimal">
+          </div>
+          ${info.veiculo ? `<span class="patr-note">${info.veiculo}</span>` : ''}
+        </div>
+        <div class="patr-item">
+          <span class="l">Carta utilizada</span>
+          <b>${brl(valorUtilizadoTotal)}</b>
+        </div>
+        ${temComparacao ? `
+        <div class="patr-item destaque ${diferenca>=0?'positivo':'negativo'}">
+          <span class="l">Diferença</span>
+          <b>${diferenca>=0?'+':''}${brl(diferenca)}</b>
+          <span class="patr-pct">${diferenca>=0?'▲':'▼'} ${Math.abs(diferencaPct).toFixed(1)}%</span>
+        </div>` : `
+        <div class="patr-item">
+          <span class="l">Diferença</span>
+          <b style="color:var(--text-faint); font-size:12.5px; font-weight:400;">preencha o FIPE para comparar</b>
+        </div>`}
+      </div>
+    `;
+  }
+
+  function buildHistoricoSection(b){
+    const totalPagas = b.cotas.reduce((a,c)=>a+c.parcelasPagas,0);
+    const totalParcelas = b.cotas.reduce((a,c)=>a+c.parcelasTotais,0);
+    return `
+      <div class="cota-detail" style="display:block; border-top:none; padding-top:0; margin-top:0;">
+        <div class="dr"><span>Início estimado</span><b>${fmtDate(b.inicioEstimado)}</b></div>
+        <div class="dr"><span>Fim previsto</span><b>${fmtDate(b.fim)}</b></div>
+        <div class="dr"><span>Parcelas pagas (grupo)</span><b>${totalPagas}/${totalParcelas}</b></div>
+        <div class="dr"><span>Dados atualizados em</span><b>${LAST_UPDATE}</b></div>
+      </div>
+    `;
+  }
+
   function renderBens(){
     bensCache = computeBens(visiveis());
     document.getElementById('bensGrid').innerHTML = bensCache.map((b,i)=>{
+      const venc = proximoVencimento(b.cotas);
+      const isExpanded = expandedBens.has(b.nome);
+      const vencCompactHtml = venc
+        ? `<span class="dot ${venc.cor}"></span><span>Próximo vencimento</span><span class="venc-value">${fmtDate(venc.data)} &middot; ${brl(venc.valor)}</span>`
+        : `<span>Próximo vencimento</span><span class="venc-value">—</span>`;
+      const cartaCotas = b.cotas.filter(c=>c.cartaInicial != null);
       return `
-      <div class="bem-card" data-idx="${i}">
-        <div class="head">
-          <div class="bem-icon">${b.nome.includes('CAMINHÃO') ? ICON.truck : ICON.van}</div>
-          <div class="titles">
-            <div class="t">${b.nome}</div>
-            <div class="s">${b.empresa} &middot; ${b.cotas.length} cota(s)</div>
+      <div class="bem-card ${isExpanded?'expanded':''}" data-idx="${i}">
+        <div class="bem-card-head" data-toggle="${i}">
+          <div class="head">
+            <div class="bem-icon">${b.nome.includes('CAMINHÃO') ? ICON.truck : ICON.van}</div>
+            <div class="titles">
+              <div class="t">${b.nome}</div>
+              <div class="s">${b.empresa} &middot; ${b.cotas.length} cota(s)</div>
+            </div>
+            <div class="bem-chevron">${ICON.chevron}</div>
+          </div>
+          <div class="bem-bar"><span style="width:${b.pctPago}%"></span></div>
+          <div class="bem-row"><span>Pago</span><b>${brl(b.pago)}</b></div>
+          <div class="bem-row"><span>Pendente</span><b>${brl(b.pendente)}</b></div>
+          <div class="bem-vencimento">${vencCompactHtml}</div>
+          <div class="bem-foot">
+            <span class="bem-pct">${pct(b.pctPago)} pago</span>
+            <span class="ver-painel">${isExpanded?'Ver menos':'Ver detalhes'} ${ICON.chevron}</span>
           </div>
         </div>
-        <div class="bem-bar"><span style="width:${b.pctPago}%"></span></div>
-        <div class="bem-row"><span>Pago</span><b>${brl(b.pago)}</b></div>
-        <div class="bem-row"><span>Pendente</span><b>${brl(b.pendente)}</b></div>
-        <div class="bem-foot">
-          <span class="bem-pct">${pct(b.pctPago)} pago</span>
-          <span class="ver-painel">Ver painel ${ICON.chevron}</span>
+        <div class="bem-expanded">
+          <div class="bem-expanded-inner">
+            <div class="exp-section">
+              <div class="exp-section-title">${ICON.wallet} Resumo Financeiro</div>
+              ${buildResumoFinanceiro(b, venc)}
+            </div>
+            <div class="exp-section">
+              <div class="exp-section-title">${ICON.card} Dados da Carta</div>
+              ${cartaCotas.length ? buildCartaSection(cartaCotas, false) : '<p style="color:var(--text-faint); font-size:12.5px; margin:0;">Sem dados de carta de crédito para essas cotas.</p>'}
+            </div>
+            <div class="exp-section">
+              <div class="exp-section-title">${ICON.list} Parcelas</div>
+              ${buildParcelasSection(b.cotas)}
+            </div>
+            <div class="exp-section">
+              <div class="exp-section-title">${ICON.chart} Patrimônio</div>
+              ${buildPatrimonioSection(b)}
+            </div>
+            <div class="exp-section">
+              <div class="exp-section-title">${ICON.history} Histórico</div>
+              ${buildHistoricoSection(b)}
+            </div>
+          </div>
         </div>
       </div>`;
     }).join('');
-    document.querySelectorAll('.bem-card').forEach(el=>{
-      el.addEventListener('click', ()=> openBemSheet(bensCache[Number(el.dataset.idx)]));
+
+    document.querySelectorAll('.bem-card-head').forEach(el=>{
+      el.addEventListener('click', ()=>{
+        const b = bensCache[Number(el.dataset.toggle)];
+        if(expandedBens.has(b.nome)) expandedBens.delete(b.nome);
+        else expandedBens.add(b.nome);
+        renderBens();
+      });
+    });
+    document.querySelectorAll('#bensGrid .cota-card').forEach(el=>{
+      el.addEventListener('click', ()=> el.classList.toggle('expanded'));
+    });
+    document.querySelectorAll('.fipe-input').forEach(el=>{
+      el.addEventListener('click', e => e.stopPropagation());
+      el.addEventListener('change', function(){
+        const bemNome = this.dataset.bem;
+        const val = parseMoneyInput(this.value);
+        fipeData[bemNome] = Object.assign({}, fipeData[bemNome], {valor: val});
+        try{ localStorage.setItem(FIPE_STORAGE_KEY, JSON.stringify(fipeData)); }catch(e){}
+        renderBens();
+      });
     });
   }
 
@@ -668,57 +905,94 @@
   const overlay = document.getElementById('overlay');
   const sheet = document.getElementById('sheet');
 
-  function openBemSheet(bem){
-    document.getElementById('sheetTitle').textContent = bem.nome;
-    document.getElementById('sheetSubtitle').textContent = bem.empresa + ' · ' + bem.cotas.length + ' cota(s)';
+  /* ---- Detalhamento dos cards de KPI ---- */
+  const KPI_CONFIG = {
+    total: {
+      title: 'Total de cotas',
+      getList: () => visiveis().slice().sort((a,b)=>b.andamento-a.andamento),
+      rowValue: c => statusBadge(c.statusFinanceiro),
+      summary: list => {
+        const ativas = list.filter(c=>c.statusFinanceiro==='Em dia').length;
+        const quitadas = list.filter(c=>c.statusFinanceiro==='Quitado').length;
+        return `
+          <div class="sheet-kpi"><div class="l">Total</div><div class="v">${list.length}</div></div>
+          <div class="sheet-kpi"><div class="l">Ativas</div><div class="v" style="color:var(--brand-strong)">${ativas}</div></div>
+          <div class="sheet-kpi"><div class="l">Quitadas</div><div class="v" style="color:var(--success)">${quitadas}</div></div>`;
+      }
+    },
+    pago: {
+      title: 'Total pago',
+      getList: () => visiveis().slice().sort((a,b)=>b.valorPago-a.valorPago),
+      rowValue: c => pagoDisplay(c),
+      summary: list => `<div class="sheet-kpi" style="grid-column:1 / -1"><div class="l">Total pago</div><div class="v" style="color:var(--success)">${brl(list.reduce((a,c)=>a+c.valorPago,0))}</div></div>`
+    },
+    pendente: {
+      title: 'Saldo pendente',
+      getList: () => visiveis().filter(c=>c.valorPendente>0).sort((a,b)=>b.valorPendente-a.valorPendente),
+      rowValue: c => pendenteDisplay(c),
+      summary: list => `<div class="sheet-kpi" style="grid-column:1 / -1"><div class="l">Saldo pendente</div><div class="v">${brl(list.reduce((a,c)=>a+c.valorPendente,0))}</div></div>`
+    },
+    parcela: {
+      title: 'Parcela mensal total',
+      getList: () => visiveis().filter(c=>c.statusFinanceiro==='Em dia').sort((a,b)=>b.valorParcela-a.valorParcela),
+      rowValue: c => brl(c.valorParcela),
+      summary: list => `<div class="sheet-kpi" style="grid-column:1 / -1"><div class="l">Total mensal ativo</div><div class="v" style="color:var(--brand-strong)">${brl(list.reduce((a,c)=>a+c.valorParcela,0))}</div></div>`
+    },
+    atraso: {
+      title: 'Em atraso',
+      getList: () => visiveis().filter(c=>c.statusFinanceiro==='Atrasado').sort((a,b)=>b.valorAtrasado-a.valorAtrasado),
+      rowValue: c => brl(c.valorAtrasado),
+      summary: list => `<div class="sheet-kpi" style="grid-column:1 / -1"><div class="l">Total em atraso</div><div class="v">${brl(list.reduce((a,c)=>a+c.valorAtrasado,0))}</div></div>`
+    },
+    progresso: {
+      title: 'Progresso médio',
+      getList: () => visiveis().slice().sort((a,b)=>b.andamento-a.andamento),
+      rowValue: c => pct(c.andamento),
+      summary: list => `<div class="sheet-kpi" style="grid-column:1 / -1"><div class="l">Progresso médio</div><div class="v" style="color:var(--brand-strong)">${list.length ? pct(list.reduce((a,c)=>a+c.andamento,0)/list.length) : '—'}</div></div>`
+    }
+  };
 
-    const cartaCotas = bem.cotas.filter(c=>c.cartaInicial != null);
-    const cartaSection = cartaCotas.length ? buildCartaSection(cartaCotas) : '';
+  function openKpiSheet(key){
+    const cfg = KPI_CONFIG[key];
+    if(!cfg) return;
+    const list = cfg.getList();
+    document.getElementById('sheetTitle').textContent = cfg.title;
+    document.getElementById('sheetSubtitle').textContent = list.length + ' cota(s)';
 
-    const kpiBlock = `
-      <div class="sheet-kpis">
-        <div class="sheet-kpi"><div class="l">Pago</div><div class="v" style="color:var(--success)">${brl(bem.pago)}</div></div>
-        <div class="sheet-kpi"><div class="l">Pendente</div><div class="v">${brl(bem.pendente)}</div></div>
-        <div class="sheet-kpi"><div class="l">Parcela mensal</div><div class="v" style="color:var(--brand-strong)">${brl(bem.parcelaMensal)}</div></div>
-        <div class="sheet-kpi"><div class="l">Início do pagamento</div><div class="v" style="font-size:13px">${fmtDate(bem.inicioEstimado)}</div></div>
-        <div class="sheet-kpi" style="grid-column:1 / -1"><div class="l">Fim do pagamento</div><div class="v" style="font-size:13px">${fmtDate(bem.fim)}</div></div>
-      </div>`;
+    const listHtml = list.length ? list.map(c => `
+      <div class="cota-card" data-cid="${c.id}">
+        <div class="row1">
+          <span class="id">G${c.grupo} C${c.cota}</span>
+          <span class="pct">${cfg.rowValue(c)}</span>
+        </div>
+        <div class="veh">${c.bemVinculado}</div>
+        <div class="cota-detail">
+          <div class="dr"><span>Empresa</span><b>${c.empresa}</b></div>
+          <div class="dr"><span>Sócio</span><b>${c.socio}</b></div>
+          <div class="dr"><span>Bem alienado</span><b>${bemLabel(c.bemAlienado)}</b></div>
+          <div class="dr"><span>Andamento</span><b>${pct(c.andamento)}</b></div>
+          <div class="dr"><span>Parcela mensal</span><b>${brl(c.valorParcela)}</b></div>
+          <div class="dr"><span>Pago</span><b>${pagoDisplay(c)}</b></div>
+          <div class="dr"><span>Pendente</span><b>${pendenteDisplay(c)}</b></div>
+          <div class="dr"><span>Status</span><b>${c.statusFinanceiro}</b></div>
+        </div>
+      </div>
+    `).join('') : '<p style="color:var(--text-faint); font-size:12.5px;">Nenhuma cota nessa categoria.</p>';
 
     document.getElementById('sheetBody').innerHTML = `
-      ${kpiBlock}
-      ${cartaSection}
-      <div class="sheet-section-title">Cotas (${bem.cotas.length})</div>
-      ${bem.cotas.map((c,i)=>`
-        <div class="cota-card" data-cid="${c.id}">
-          <div class="row1">
-            <span class="id">G${c.grupo} C${c.cota}</span>
-            <span class="pct">${pct(c.andamento)}</span>
-          </div>
-          <div class="veh">${c.bemVinculado}</div>
-          <div class="cota-detail">
-            <div class="dr"><span>Sócio</span><b>${c.socio}</b></div>
-            <div class="dr"><span>Banco</span><b>${c.banco}</b></div>
-            <div class="dr"><span>Situação</span><b>${c.situacao}</b></div>
-            <div class="dr"><span>Parcelas</span><b>${c.parcelasPagas}/${c.parcelasTotais} (${c.parcelasRestantes} restantes)</b></div>
-            <div class="dr"><span>Parcela mensal</span><b>${brl(c.valorParcela)}</b></div>
-            <div class="dr"><span>Pago</span><b>${pagoDisplay(c)}</b></div>
-            <div class="dr"><span>Pendente</span><b>${pendenteDisplay(c)}</b></div>
-            <div class="dr"><span>Parcela final</span><b>${c.parcelaFinal ? fmtDate(parseISO(c.parcelaFinal)) : '—'}</b></div>
-            <div class="dr"><span>Status</span><b>${c.statusFinanceiro}</b></div>
-            <div class="dr"><span>Próxima ação</span><b>${c.proximaAcao}</b></div>
-          </div>
-        </div>
-      `).join('')}
+      <div class="sheet-kpis">${cfg.summary(list)}</div>
+      <div class="sheet-section-title">Cotas (${list.length})</div>
+      ${listHtml}
     `;
     document.querySelectorAll('#sheetBody .cota-card').forEach(el=>{
       el.addEventListener('click', ()=> el.classList.toggle('expanded'));
     });
-
     overlay.classList.add('open');
     sheet.classList.add('open');
   }
 
-  function buildCartaSection(cotas){
+  function buildCartaSection(cotas, withTitle){
+    if(withTitle === undefined) withTitle = true;
     // Campos conforme a planilha de origem:
     // - cartaContemplacao = valor da carta no momento da contemplação (utilizado + lance embutido)
     // - cartaInicial / cartaReajustada = valor nominal do bem e seu valor corrigido (INCC) — a
@@ -732,7 +1006,7 @@
     const variacao = reajustada - inicial;
     const variacaoPct = inicial ? (variacao/inicial*100) : 0;
     return `
-      <div class="sheet-section-title">Carta de crédito · totais</div>
+      ${withTitle ? '<div class="sheet-section-title">Carta de crédito · totais</div>' : ''}
       <div class="sheet-kpis">
         <div class="sheet-kpi"><div class="l">Carta na contemplação</div><div class="v">${brl(contemplacao)}</div></div>
         <div class="sheet-kpi"><div class="l">Lance embutido</div><div class="v">${brl(lance)}</div></div>
@@ -743,6 +1017,7 @@
       </div>
     `;
   }
+
 
   function closeSheet(){
     overlay.classList.remove('open');

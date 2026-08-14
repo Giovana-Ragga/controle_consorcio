@@ -339,9 +339,6 @@
         <select class="filter" id="filterEmpresa">
           <option value="">Todas as empresas</option>
         </select>
-        <select class="filter" id="filterStatus">
-          <option value="">Todos os status</option>
-        </select>
       </div>
       <div class="table-wrap">
         <table>
@@ -355,14 +352,12 @@
               <th class="num">Pago</th>
               <th class="num">Pendente</th>
               <th>Final</th>
-              <th>Status</th>
               <th>Prioridade</th>
             </tr>
           </thead>
           <tbody id="carteiraBody"></tbody>
         </table>
       </div>
-      <p style="font-size:11px; color:var(--text-faint); margin:8px 2px 0;">* valor pendente estimado (parcelas restantes × parcela atual) — a planilha não trouxe o valor exato para essa cota.</p>
     </section>
 
     <section id="secComposicao">
@@ -458,30 +453,18 @@
   const subMonths = (d,n) => { const r = new Date(d); r.setMonth(r.getMonth()-n); return r; };
   const bemLabel = b => (b === 'N/D' ? '—' : b);
   const pagoDisplay = c => c.pagoNaoInformado ? '<span class="badge baixa">não informado</span>' : brl(c.valorPago);
-  const pendenteDisplay = c => {
-    if(c.statusFinanceiro === 'Cancelada') return '—';
-    return c.valorPendente ? brl(c.valorPendente) + (c.pendenteEstimado ? ' <span title="estimado a partir das parcelas restantes">*</span>' : '') : '—';
-  };
-  function taxaAdmMedia(){
-    const vals = consorcios.map(c=>c.taxaAdm).filter(v=>v!=null);
-    return vals.length ? vals.reduce((a,b)=>a+b,0)/vals.length : 0.16;
-  }
-  function fundoReservaPadrao(){
-    const vals = consorcios.map(c=>c.fundoReserva).filter(v=>v!=null);
-    return vals.length ? vals[0] : 0.035;
-  }
-  function estimativaRetorno(c, taxaMedia, fundoPadrao){
-    if(c.pagoNaoInformado) return null;
-    const taxa = c.taxaAdm != null ? c.taxaAdm : taxaMedia;
-    const fundo = c.fundoReserva != null ? c.fundoReserva : fundoPadrao;
-    return Math.max(0, Math.round(c.valorPago * (1 - taxa - fundo) * 100) / 100);
+  const pendenteDisplay = c => (c.valorPendente ? brl(c.valorPendente) : '—');
+
+  // Painel mostra só cotas em andamento — quitadas e canceladas ficam
+  // de fora de todos os cálculos e listagens (KPIs, carteira, resumo
+  // por bem, composição e cronograma).
+  function visiveis(){
+    return consorcios.filter(c => c.statusFinanceiro === 'Em dia');
   }
 
   const ICON = {
     van: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 8h13v9H2z"/><path d="M15 11h4l3 3v3h-7z"/><circle cx="6" cy="18" r="1.6"/><circle cx="18" cy="18" r="1.6"/></svg>',
     truck: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 6h11v10H1z"/><path d="M12 10h5l4 3v3h-9z"/><circle cx="5.5" cy="18" r="1.6"/><circle cx="17.5" cy="18" r="1.6"/></svg>',
-    clock: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
-    cancel: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>',
     chevron: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="9 6 15 12 9 18"/></svg>'
   };
 
@@ -497,31 +480,24 @@
      CÁLCULOS DERIVADOS
   ========================================================= */
   function computeKpis(list){
-    const totalPago = list.filter(c=>!c.pagoNaoInformado).reduce((a,c)=>a+c.valorPago,0);
-    const naoInformados = list.filter(c=>c.pagoNaoInformado).length;
-    const semCancelada = list.filter(c=>c.statusFinanceiro!=='Cancelada');
-    const totalPendente = semCancelada.reduce((a,c)=>a+c.valorPendente,0);
-    const estimados = semCancelada.filter(c=>c.pendenteEstimado).length;
+    const totalPago = list.reduce((a,c)=>a+c.valorPago,0);
+    const totalPendente = list.reduce((a,c)=>a+c.valorPendente,0);
     const totalAtrasado = list.reduce((a,c)=>a+c.valorAtrasado,0);
-    const ativas = list.filter(c=>c.statusFinanceiro==='Em dia');
-    const parcelaMensal = ativas.reduce((a,c)=>a+c.valorParcela,0);
-    const quitadas = list.filter(c=>c.statusFinanceiro==='Quitado').length;
-    const canceladas = list.filter(c=>c.statusFinanceiro==='Cancelada').length;
-    const progressoMedio = list.reduce((a,c)=>a+c.andamento,0)/list.length;
-    return {totalPago, totalPendente, totalAtrasado, parcelaMensal, quitadas, canceladas, ativasCount:ativas.length, progressoMedio, total:list.length, naoInformados, estimados};
+    const parcelaMensal = list.reduce((a,c)=>a+c.valorParcela,0);
+    const progressoMedio = list.length ? list.reduce((a,c)=>a+c.andamento,0)/list.length : 0;
+    return {totalPago, totalPendente, totalAtrasado, parcelaMensal, progressoMedio, total:list.length};
   }
 
   function computeBens(list){
     const byBem = {};
-    list.filter(c=>c.bemAlienado !== 'N/D').forEach(c=>{
+    list.forEach(c=>{
       if(!byBem[c.bemAlienado]) byBem[c.bemAlienado] = {nome:c.bemAlienado, empresa:c.empresa, cotas:[]};
       byBem[c.bemAlienado].cotas.push(c);
     });
     return Object.values(byBem).map(b=>{
       const pago = b.cotas.reduce((a,c)=>a+c.valorPago,0);
       const pendente = b.cotas.reduce((a,c)=>a+c.valorPendente,0);
-      const ativas = b.cotas.filter(c=>c.statusFinanceiro==='Em dia');
-      const parcelaMensal = ativas.reduce((a,c)=>a+c.valorParcela,0);
+      const parcelaMensal = b.cotas.reduce((a,c)=>a+c.valorParcela,0);
       const comData = b.cotas.filter(c=>c.parcelaFinal);
       const inicioEstimado = comData.length
         ? comData.map(c=>subMonths(parseISO(c.parcelaFinal), c.parcelasTotais-1)).sort((a,b2)=>a-b2)[0]
@@ -537,43 +513,17 @@
     }).sort((a,b)=>b.pago-a.pago);
   }
 
-  // Cotas canceladas: agrupadas à parte, com estimativa de retorno
-  // (valor pago × (1 − taxa de administração − fundo de reserva)).
-  // Quando a cota não tem taxa própria informada, usa a média das
-  // demais cotas da carteira — é só uma aproximação, o valor real
-  // depende do regulamento da administradora.
-  function computeCanceladas(list){
-    const cotas = list.filter(c => c.statusFinanceiro === 'Cancelada');
-    if(!cotas.length) return null;
-    const taxaMedia = taxaAdmMedia();
-    const fundoPadrao = fundoReservaPadrao();
-    let total = 0, semValor = 0;
-    const detalhado = cotas.map(c=>{
-      const est = estimativaRetorno(c, taxaMedia, fundoPadrao);
-      if(est === null) semValor++; else total += est;
-      return Object.assign({}, c, {estimativaRetorno: est});
-    });
-    return {
-      nome:'Cotas Canceladas',
-      empresa:[...new Set(cotas.map(c=>c.empresa))].join(' / '),
-      cotas: detalhado.sort((a,b)=>(b.estimativaRetorno||0)-(a.estimativaRetorno||0)),
-      totalEstimado: Math.round(total*100)/100, semValor, taxaMedia, fundoPadrao,
-      tipo:'canceladas'
-    };
-  }
-
   /* =========================================================
      RENDER: KPIs
   ========================================================= */
   function renderKpis(){
-    const k = computeKpis(consorcios);
-    const emAtraso = consorcios.filter(c=>c.statusFinanceiro==='Atrasado').length;
+    const k = computeKpis(visiveis());
     document.getElementById('kpiGrid').innerHTML = `
-      <div class="kpi"><div class="label">Total de cotas</div><div class="value">${k.total}</div><div class="sub">${k.ativasCount} ativas &middot; ${k.quitadas} quitadas &middot; ${k.canceladas} canceladas</div></div>
-      <div class="kpi"><div class="label">Total pago</div><div class="value green">${brl(k.totalPago)}</div><div class="sub">${k.naoInformados ? k.naoInformados+' cota(s) sem valor informado' : k.quitadas+' cota(s) quitada(s)'}</div></div>
-      <div class="kpi"><div class="label">Saldo pendente</div><div class="value">${brl(k.totalPendente)}</div><div class="sub">${k.estimados ? k.estimados+' cota(s) com valor estimado *' : 'a vencer'}</div></div>
-      <div class="kpi"><div class="label">Parcela mensal total</div><div class="value gold">${brl(k.parcelaMensal)}</div><div class="sub">parcelas ativas</div></div>
-      <div class="kpi"><div class="label">Em atraso</div><div class="value">${brl(k.totalAtrasado)}</div><div class="sub">${emAtraso===0?'tudo em dia':emAtraso+' cota(s)'}</div></div>
+      <div class="kpi"><div class="label">Cotas ativas</div><div class="value">${k.total}</div><div class="sub">em acompanhamento mensal</div></div>
+      <div class="kpi"><div class="label">Total pago</div><div class="value green">${brl(k.totalPago)}</div><div class="sub">cotas ativas</div></div>
+      <div class="kpi"><div class="label">Saldo pendente</div><div class="value">${brl(k.totalPendente)}</div><div class="sub">a vencer</div></div>
+      <div class="kpi"><div class="label">Parcela mensal total</div><div class="value gold">${brl(k.parcelaMensal)}</div><div class="sub">${k.total} cota(s)</div></div>
+      <div class="kpi"><div class="label">Em atraso</div><div class="value">${brl(k.totalAtrasado)}</div><div class="sub">tudo em dia</div></div>
       <div class="kpi"><div class="label">Progresso médio</div><div class="value gold">${pct(k.progressoMedio)}</div><div class="sub">${k.total} cota(s)</div></div>
     `;
   }
@@ -583,28 +533,8 @@
   ========================================================= */
   let bensCache = [];
   function renderBens(){
-    bensCache = computeBens(consorcios);
-    const canceladas = computeCanceladas(consorcios);
-    if(canceladas) bensCache.push(canceladas);
+    bensCache = computeBens(visiveis());
     document.getElementById('bensGrid').innerHTML = bensCache.map((b,i)=>{
-      if(b.tipo === 'canceladas'){
-        return `
-      <div class="bem-card pendente-card" data-idx="${i}">
-        <div class="head">
-          <div class="bem-icon muted">${ICON.cancel}</div>
-          <div class="titles">
-            <div class="t">${b.nome}</div>
-            <div class="s">${b.empresa} &middot; ${b.cotas.length} cota(s)</div>
-          </div>
-        </div>
-        <div class="bem-row"><span>Estimado a receber</span><b style="color:var(--brand-strong)">${brl(b.totalEstimado)}</b></div>
-        ${b.semValor ? `<div class="bem-row"><span>Sem valor pago informado</span><b>${b.semValor} cota(s)</b></div>` : ''}
-        <div class="bem-foot">
-          <span class="bem-pct" style="color:var(--text-faint); font-size:10.5px; font-weight:400;">aprox., líquido de taxa adm + fundo reserva</span>
-          <span class="ver-painel">Ver painel ${ICON.chevron}</span>
-        </div>
-      </div>`;
-      }
       return `
       <div class="bem-card" data-idx="${i}">
         <div class="head">
@@ -632,12 +562,9 @@
      RENDER: Carteira
   ========================================================= */
   function populateFilters(){
-    const empresas = [...new Set(consorcios.map(c=>c.empresa))].sort();
-    const statuses = [...new Set(consorcios.map(c=>c.statusFinanceiro))];
+    const empresas = [...new Set(visiveis().map(c=>c.empresa))].sort();
     document.getElementById('filterEmpresa').innerHTML = '<option value="">Todas as empresas</option>' +
       empresas.map(e=>`<option value="${e}">${e}</option>`).join('');
-    document.getElementById('filterStatus').innerHTML = '<option value="">Todos os status</option>' +
-      statuses.map(s=>`<option value="${s}">${s}</option>`).join('');
   }
 
   function matchesSearch(c, term){
@@ -649,17 +576,15 @@
   function renderCarteira(){
     const term = document.getElementById('searchInput').value.trim();
     const empresa = document.getElementById('filterEmpresa').value;
-    const status = document.getElementById('filterStatus').value;
 
-    const rows = consorcios
+    const rows = visiveis()
       .filter(c => matchesSearch(c, term))
       .filter(c => !empresa || c.empresa === empresa)
-      .filter(c => !status || c.statusFinanceiro === status)
       .sort((a,b) => b.andamento - a.andamento);
 
     const body = document.getElementById('carteiraBody');
     if(rows.length === 0){
-      body.innerHTML = '<tr class="empty-row"><td colspan="10">Nenhuma cota encontrada com esses filtros.</td></tr>';
+      body.innerHTML = '<tr class="empty-row"><td colspan="9">Nenhuma cota encontrada com esses filtros.</td></tr>';
       return;
     }
     body.innerHTML = rows.map(c => `
@@ -677,7 +602,6 @@
         <td class="num" data-label="Pago">${pagoDisplay(c)}</td>
         <td class="num" data-label="Pendente">${pendenteDisplay(c)}</td>
         <td class="mono" data-label="Final">${c.parcelaFinal ? fmtDate(parseISO(c.parcelaFinal)) : '—'}</td>
-        <td data-label="Status">${statusBadge(c.statusFinanceiro)}</td>
         <td data-label="Prioridade">${prioridadeBadge(c.prioridade)}</td>
       </tr>
     `).join('');
@@ -731,42 +655,6 @@
   function openBemSheet(bem){
     document.getElementById('sheetTitle').textContent = bem.nome;
     document.getElementById('sheetSubtitle').textContent = bem.empresa + ' · ' + bem.cotas.length + ' cota(s)';
-
-    if(bem.tipo === 'canceladas'){
-      const kpiBlock = `
-      <div class="sheet-kpis">
-        <div class="sheet-kpi"><div class="l">Estimado a receber</div><div class="v" style="color:var(--brand-strong)">${brl(bem.totalEstimado)}</div></div>
-        <div class="sheet-kpi"><div class="l">Sem valor pago informado</div><div class="v">${bem.semValor} cota(s)</div></div>
-        <div class="sheet-kpi" style="grid-column:1 / -1"><div class="l">Metodologia (aproximada)</div><div class="v" style="font-size:12.5px; font-weight:400; color:var(--text-muted); line-height:1.5;">Valor pago × (1 − taxa de administração − fundo de reserva). Quando a cota não tem taxa própria informada, uso a média da carteira: ${(bem.taxaMedia*100).toFixed(1)}% de taxa de adm e ${(bem.fundoPadrao*100).toFixed(1)}% de fundo de reserva. O valor real de devolução depende do regulamento da administradora e só é definido no encerramento do grupo.</div></div>
-      </div>`;
-      document.getElementById('sheetBody').innerHTML = `
-      ${kpiBlock}
-      <div class="sheet-section-title">Cotas (${bem.cotas.length})</div>
-      ${bem.cotas.map(c=>`
-        <div class="cota-card" data-cid="${c.id}">
-          <div class="row1">
-            <span class="id">G${c.grupo} C${c.cota}</span>
-            <span class="pct">${c.estimativaRetorno==null ? '—' : brl(c.estimativaRetorno)}</span>
-          </div>
-          <div class="veh">${c.bemVinculado}</div>
-          <div class="cota-detail">
-            <div class="dr"><span>Sócio</span><b>${c.socio}</b></div>
-            <div class="dr"><span>Banco</span><b>${c.banco}</b></div>
-            <div class="dr"><span>Parcelas pagas</span><b>${c.parcelasPagas}/${c.parcelasTotais}</b></div>
-            <div class="dr"><span>Valor pago</span><b>${pagoDisplay(c)}</b></div>
-            <div class="dr"><span>Taxa de adm usada</span><b>${((c.taxaAdm != null ? c.taxaAdm : bem.taxaMedia)*100).toFixed(1)}%${c.taxaAdm == null ? ' (média)' : ''}</b></div>
-            <div class="dr"><span>Estimativa de retorno</span><b>${c.estimativaRetorno==null ? 'não calculável (falta valor pago)' : brl(c.estimativaRetorno)}</b></div>
-          </div>
-        </div>
-      `).join('')}
-    `;
-      document.querySelectorAll('#sheetBody .cota-card').forEach(el=>{
-        el.addEventListener('click', ()=> el.classList.toggle('expanded'));
-      });
-      overlay.classList.add('open');
-      sheet.classList.add('open');
-      return;
-    }
 
     const cartaCotas = bem.cotas.filter(c=>c.cartaInicial != null);
     const cartaSection = cartaCotas.length ? buildCartaSection(cartaCotas) : '';
@@ -984,7 +872,6 @@
     populateFilters();
     document.getElementById('searchInput').value = '';
     document.getElementById('filterEmpresa').value = '';
-    document.getElementById('filterStatus').value = '';
     renderKpis();
     renderBens();
     renderCarteira();
@@ -1072,7 +959,6 @@
 
   document.getElementById('searchInput').addEventListener('input', renderCarteira);
   document.getElementById('filterEmpresa').addEventListener('change', renderCarteira);
-  document.getElementById('filterStatus').addEventListener('change', renderCarteira);
 
 })();
 </script>

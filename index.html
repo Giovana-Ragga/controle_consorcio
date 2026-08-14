@@ -72,6 +72,34 @@
   .top-meta{font-size:12px; color:var(--text-faint); text-align:right;}
   .top-meta b{color:var(--text-muted); font-weight:500;}
 
+  .data-bar{
+    display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+    padding:8px 4px 14px; border-bottom:1px solid var(--border-soft);
+    margin-bottom:6px;
+  }
+  .data-status{font-size:12px; color:var(--text-muted);}
+  .data-actions{display:flex; gap:8px; align-items:center;}
+  .btn-import{
+    display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:11.5px; font-weight:400;
+    color:var(--text-faint); background:transparent; border:1px solid var(--border-soft);
+    padding:6px 11px; border-radius:20px; transition:color .15s, border-color .15s;
+  }
+  .btn-import:hover{color:var(--brand-strong); border-color:var(--brand);}
+  .btn-import svg{opacity:.7;}
+  .btn-reset{
+    font-size:12.5px; color:var(--text-muted); background:transparent; border:1px solid var(--border);
+    padding:8px 13px; border-radius:20px; cursor:pointer; font-family:var(--font-body);
+  }
+  .btn-reset:hover{color:var(--text); border-color:var(--brand);}
+  .toast{
+    position:fixed; left:50%; bottom:26px; transform:translate(-50%, 20px);
+    background:var(--panel-2); border:1px solid var(--border); color:var(--text);
+    padding:11px 18px; border-radius:10px; font-size:12.5px; box-shadow:0 12px 30px rgba(0,0,0,.4);
+    opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; z-index:60; max-width:88vw;
+  }
+  .toast.show{opacity:1; transform:translate(-50%, 0);}
+  .toast.error{border-color:var(--danger); color:var(--danger);}
+
   section{margin-top:34px;}
   h2.section-title{
     font-family:var(--font-display); font-size:15px; font-weight:600; margin:0 0 14px;
@@ -92,7 +120,9 @@
   .kpi .sub{font-size:11px; color:var(--text-faint); margin-top:5px;}
 
   /* ---------- Bens ---------- */
-  .bens-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:14px;}
+  .bens-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:14px;}
+  .bem-card.pendente-card{border-style:dashed;}
+  .bem-icon.muted{color:var(--text-muted); background:var(--panel-2);}
   .bem-card{
     background:var(--panel); border:1px solid var(--border); border-radius:var(--radius);
     padding:18px; display:flex; flex-direction:column; gap:12px; cursor:pointer;
@@ -158,6 +188,7 @@
   .badge.quitado{background:var(--success-soft); color:var(--success);}
   .badge.emdia{background:var(--brand-soft); color:var(--brand-strong);}
   .badge.atrasado{background:var(--danger-soft); color:var(--danger);}
+  .badge.cancelada{background:var(--danger-soft); color:var(--danger); opacity:.8;}
   .badge.baixa{background:var(--panel-2); color:var(--text-muted); border:1px solid var(--border);}
   .empty-row td{padding:32px 14px; text-align:center; color:var(--text-faint);}
 
@@ -274,6 +305,19 @@
     </div>
   </header>
 
+  <div class="data-bar">
+    <div class="data-status" id="dataStatus">—</div>
+    <div class="data-actions">
+      <label class="btn-import" for="fileImport">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 21h16"/></svg>
+        Importar planilha (.xlsx)
+      </label>
+      <input type="file" id="fileImport" accept=".xlsx,.xls" hidden>
+      <button class="btn-reset" id="btnReset" type="button">Restaurar padrão</button>
+    </div>
+  </div>
+  <div id="toast" class="toast"></div>
+
   <main>
     <section id="secKpis">
       <h2 class="section-title">Visão geral</h2>
@@ -318,6 +362,7 @@
           <tbody id="carteiraBody"></tbody>
         </table>
       </div>
+      <p style="font-size:11px; color:var(--text-faint); margin:8px 2px 0;">* valor pendente estimado (parcelas restantes × parcela atual) — a planilha não trouxe o valor exato para essa cota.</p>
     </section>
 
     <section id="secComposicao">
@@ -356,97 +401,51 @@
   <div class="sheet-body" id="sheetBody"></div>
 </aside>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
+
 (function(){
   "use strict";
 
   /* =========================================================
      DADOS
-     Fonte: extraído do app publicado em lovable.app em 13/08/2026.
-     Campos de "carta de crédito" (cartaUtilizada, lanceEmbutido,
-     cartaInicial, cartaReajustada, taxaAdm, fundoReserva) ainda
-     não foram carregados para a Van Fábrica — a seção "Carta de
-     crédito · totais" aparece automaticamente quando esses campos
-     forem preenchidos numa cota.
+     Fonte: TABELA_ATUALIZADA_14_08.xlsx (planilha enviada pela usuária).
+     Observações sobre campos incompletos na planilha original:
+     - pagoNaoInformado=true: a coluna "VALOR PAGO" veio vazia mas a cota
+       já tem parcelas pagas (>0). Não foi estimado (parcela pode ter sido
+       reajustada ao longo do contrato) — aparece como "não informado" na UI
+       e É EXCLUÍDO do KPI "Total pago".
+     - pendenteEstimado=true: a coluna "VALOR PENDENTE" veio vazia; foi
+       estimado como parcelasRestantes × valorParcela atual (validado contra
+       as linhas que têm os dois valores — a diferença fica abaixo de 1%).
+     - Cotas com bemAlienado "N/D" (situação NÃO CONTEMPLADO) ainda não têm
+       veículo alienado; são agrupadas à parte em "Aguardando contemplação".
   ========================================================= */
-  const LAST_UPDATE = "13/08/2026";
+  let LAST_UPDATE = "14/08/2026";
 
-  const consorcios = [
-    {id:"726-957-0", grupo:"726", cota:"957-0", banco:"SANTANDER", empresa:"SERBASE", socio:"Gecionil Gomes Palma da Silva",
-     bemVinculado:"Polo Track 1.0 MPI", bemAlienado:"VAN FÁBRICA", situacao:"CONTEMPLADO",
-     parcelasPagas:64, parcelasTotais:64, parcelasRestantes:0, andamento:100.0,
-     valorParcela:441.90, valorPago:42543.60, valorPendente:0, valorAtrasado:0,
-     parcelaFinal:"2029-06-01", statusFinanceiro:"Quitado", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal"},
-    {id:"695-1038-0", grupo:"695", cota:"1038-0", banco:"SANTANDER", empresa:"CORN FOOD", socio:"Adriane Vespa Alves",
-     bemVinculado:"Mobi Like 1.0 Manual", bemAlienado:"VAN VESPA", situacao:"CONTEMPLADO",
-     parcelasPagas:34, parcelasTotais:34, parcelasRestantes:0, andamento:100.0,
-     valorParcela:645.92, valorPago:41907.66, valorPendente:0, valorAtrasado:0,
-     parcelaFinal:"2026-11-01", statusFinanceiro:"Quitado", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal"},
-    {id:"695-1001-0", grupo:"695", cota:"1001-0", banco:"SANTANDER", empresa:"CORN FOOD", socio:"Adriane Vespa Alves",
-     bemVinculado:"Mobi Like 1.0 Manual", bemAlienado:"VAN VESPA", situacao:"CONTEMPLADO",
-     parcelasPagas:27, parcelasTotais:34, parcelasRestantes:7, andamento:79.4,
-     valorParcela:691.47, valorPago:38604.23, valorPendente:4055.34, valorAtrasado:0,
-     parcelaFinal:"2026-10-30", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal"},
-    {id:"710-172-0", grupo:"710", cota:"172-0", banco:"SANTANDER", empresa:"SERBASE", socio:"Gecionil Gomes Palma da Silva",
-     bemVinculado:"Argo Drive 1.0 4P", bemAlienado:"VAN FÁBRICA", situacao:"CONTEMPLADO",
-     parcelasPagas:27, parcelasTotais:39, parcelasRestantes:12, andamento:69.2,
-     valorParcela:1112.45, valorPago:67651.03, valorPendente:13350.35, valorAtrasado:0,
-     parcelaFinal:"2027-05-17", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal"},
-    {id:"718-1843-0", grupo:"718", cota:"1843-0", banco:"SANTANDER", empresa:"CORN FOOD", socio:"Adriane Vespa Alves",
-     bemVinculado:"Argo Drive 1.0 4P", bemAlienado:"VAN VESPA", situacao:"CONTEMPLADO",
-     parcelasPagas:28, parcelasTotais:44, parcelasRestantes:16, andamento:63.6,
-     valorParcela:1009.66, valorPago:66689.72, valorPendente:15423.86, valorAtrasado:0,
-     parcelaFinal:"2027-09-10", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal"},
-    {id:"718-2314-0", grupo:"718", cota:"2314-0", banco:"SANTANDER", empresa:"CORN FOOD", socio:"Adriane Vespa Alves",
-     bemVinculado:"Argo Drive 1.0 4P", bemAlienado:"VAN VESPA", situacao:"CONTEMPLADO",
-     parcelasPagas:28, parcelasTotais:44, parcelasRestantes:16, andamento:63.6,
-     valorParcela:1035.53, valorPago:68394.39, valorPendente:15815.49, valorAtrasado:0,
-     parcelaFinal:"2027-09-10", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal"},
-    {id:"718-186-0", grupo:"718", cota:"186-0", banco:"SANTANDER", empresa:"SERBASE", socio:"Gecionil Gomes Palma da Silva",
-     bemVinculado:"Argo Drive 1.0 4P", bemAlienado:"VAN FÁBRICA", situacao:"CONTEMPLADO",
-     parcelasPagas:27, parcelasTotais:43, parcelasRestantes:16, andamento:62.8,
-     valorParcela:1026.70, valorPago:64976.26, valorPendente:16431.23, valorAtrasado:0,
-     parcelaFinal:"2027-09-15", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal"},
-    {id:"720-766-0", grupo:"720", cota:"766-0", banco:"SANTANDER", empresa:"SERBASE", socio:"Gecionil Gomes Palma da Silva",
-     bemVinculado:"Mobi Like 1.0 Manual", bemAlienado:"VAN FÁBRICA", situacao:"CONTEMPLADO",
-     parcelasPagas:27, parcelasTotais:44, parcelasRestantes:17, andamento:61.4,
-     valorParcela:493.45, valorPago:32724.34, valorPendente:8389.69, valorAtrasado:0,
-     parcelaFinal:"2027-10-15", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal"},
-    {id:"721-2572-0", grupo:"721", cota:"2572-0", banco:"SANTANDER", empresa:"SERBASE", socio:"Gecionil Gomes Palma da Silva",
-     bemVinculado:"Argo Drive 1.0 4P", bemAlienado:"VAN FÁBRICA", situacao:"CONTEMPLADO",
-     parcelasPagas:27, parcelasTotais:45, parcelasRestantes:18, andamento:60.0,
-     valorParcela:1023.74, valorPago:62987.25, valorPendente:18427.97, valorAtrasado:0,
-     parcelaFinal:"2027-11-16", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal"},
-    {id:"722-576-0", grupo:"722", cota:"576-0", banco:"SANTANDER", empresa:"SERBASE", socio:"Gecionil Gomes Palma da Silva",
-     bemVinculado:"Polo Track 1.0 MPI", bemAlienado:"VAN FÁBRICA", situacao:"CONTEMPLADO",
-     parcelasPagas:27, parcelasTotais:48, parcelasRestantes:21, andamento:56.3,
-     valorParcela:581.48, valorPago:36312.04, valorPendente:12225.46, valorAtrasado:0,
-     parcelaFinal:"2028-02-15", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal"},
-    {id:"723-647-0", grupo:"723", cota:"647-0", banco:"SANTANDER", empresa:"SERBASE", socio:"Gecionil Gomes Palma da Silva",
-     bemVinculado:"Argo Drive 1.0 4P", bemAlienado:"VAN FÁBRICA", situacao:"CONTEMPLADO",
-     parcelasPagas:27, parcelasTotais:48, parcelasRestantes:21, andamento:56.3,
-     valorParcela:951.43, valorPago:62089.34, valorPendente:19979.74, valorAtrasado:0,
-     parcelaFinal:"2028-02-04", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal"},
-    {id:"726-729-0", grupo:"726", cota:"729-0", banco:"SANTANDER", empresa:"CORN FOOD", socio:"Adriane Vespa Alves",
-     bemVinculado:"Mobi Like 1.0 Manual", bemAlienado:"VAN VESPA", situacao:"CONTEMPLADO",
-     parcelasPagas:28, parcelasTotais:65, parcelasRestantes:37, andamento:43.1,
-     valorParcela:368.52, valorPago:30959.95, valorPendente:12796.29, valorAtrasado:0,
-     parcelaFinal:"2029-06-10", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal"},
-    {id:"726-780-0", grupo:"726", cota:"780-0", banco:"SANTANDER", empresa:"CORN FOOD", socio:"Adriane Vespa Alves",
-     bemVinculado:"Mobi Like 1.0 Manual", bemAlienado:"VAN VESPA", situacao:"CONTEMPLADO",
-     parcelasPagas:28, parcelasTotais:65, parcelasRestantes:37, andamento:43.1,
-     valorParcela:368.52, valorPago:30945.71, valorPendente:12816.65, valorAtrasado:0,
-     parcelaFinal:"2029-06-10", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal"},
-    {id:"726-824-0", grupo:"726", cota:"824-0", banco:"SANTANDER", empresa:"CORN FOOD", socio:"Adriane Vespa Alves",
-     bemVinculado:"Mobi Like 1.0 Manual", bemAlienado:"VAN VESPA", situacao:"CONTEMPLADO",
-     parcelasPagas:28, parcelasTotais:65, parcelasRestantes:37, andamento:43.1,
-     valorParcela:368.52, valorPago:30945.71, valorPendente:12816.65, valorAtrasado:0,
-     parcelaFinal:"2029-06-10", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal"},
-    {id:"730-880-0", grupo:"730", cota:"880-0", banco:"SANTANDER", empresa:"AMGEZA", socio:"Adriane Vespa Alves",
-     bemVinculado:"RAV4 Hybrid 2.5L HEV 4WD SX Connect AT", bemAlienado:"CAMINHÃO VESPA", situacao:"CONTEMPLADO",
-     parcelasPagas:27, parcelasTotais:81, parcelasRestantes:54, andamento:33.3,
-     valorParcela:3740.54, valorPago:200288.78, valorPendente:195886.04, valorAtrasado:0,
-     parcelaFinal:"2030-12-10", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal"}
+  let consorcios = [
+    {id:"710-172-0", grupo:"710", cota:"172-0", banco:"SANTANDER", empresa:"SERBASE", socio:"GECIONIL GOMES PALMA DA SILVA", bemVinculado:"ARGO DRIVE 1.0 4P", bemAlienado:"VAN FÁBRICA", situacao:"CONTEMPLADO", diaVencimento:10, parcelasPagas:30, parcelasTotais:39, parcelasRestantes:9, andamento:76.9, valorParcela:1112.45, valorPago:70988.38, pagoNaoInformado:false, valorPendente:10012.99, pendenteEstimado:false, valorAtrasado:0, parcelaFinal:"2027-05-17", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:66744.37, lanceEmbutido:21829.68, valorUtilizado:44914.69, cartaInicial:64867.5, cartaReajustada:73492.5, taxaAdm:0.154, fundoReserva:0.035, creditoFundoReservaFinal:2270.36},
+    {id:"718-186-0", grupo:"718", cota:"186-0", banco:"SANTANDER", empresa:"SERBASE", socio:"GECIONIL GOMES PALMA DA SILVA", bemVinculado:"ARGO DRIVE 1.0 4P", bemAlienado:"VAN FÁBRICA", situacao:"CONTEMPLADO", diaVencimento:10, parcelasPagas:30, parcelasTotais:43, parcelasRestantes:13, andamento:69.8, valorParcela:1026.7, valorPago:68056.36, pagoNaoInformado:false, valorPendente:13351.15, pendenteEstimado:false, valorAtrasado:0, parcelaFinal:"2027-09-15", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:66821.62, lanceEmbutido:21959.64, valorUtilizado:44861.98, cartaInicial:64867.5, cartaReajustada:73492.5, taxaAdm:0.154, fundoReserva:0.035, creditoFundoReservaFinal:2270.36},
+    {id:"720-766-0", grupo:"720", cota:"766-0", banco:"SANTANDER", empresa:"SERBASE", socio:"GECIONIL GOMES PALMA DA SILVA", bemVinculado:"MOBI LIKE 1.0 MANUAL", bemAlienado:"VAN FÁBRICA", situacao:"CONTEMPLADO", diaVencimento:10, parcelasPagas:30, parcelasTotais:44, parcelasRestantes:14, andamento:68.2, valorParcela:428.44, valorPago:34204.73, pagoNaoInformado:false, valorPendente:5933.93, pendenteEstimado:false, valorAtrasado:0, parcelaFinal:"2027-10-15", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:33640.49, lanceEmbutido:11053.67, valorUtilizado:22586.82, cartaInicial:32395.5, cartaReajustada:37570.5, taxaAdm:0.154, fundoReserva:0.035, creditoFundoReservaFinal:1133.84},
+    {id:"721-2572-0", grupo:"721", cota:"2572-0", banco:"SANTANDER", empresa:"SERBASE", socio:"GECIONIL GOMES PALMA DA SILVA", bemVinculado:"ARGO DRIVE 1.0 4P", bemAlienado:"VAN FÁBRICA", situacao:"CONTEMPLADO", diaVencimento:10, parcelasPagas:30, parcelasTotais:45, parcelasRestantes:15, andamento:66.7, valorParcela:1023.74, valorPago:66058.47, pagoNaoInformado:false, valorPendente:15354.7, pendenteEstimado:false, valorAtrasado:0, parcelaFinal:"2027-11-16", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:66744.35, lanceEmbutido:21830.04, valorUtilizado:44914.31, cartaInicial:64867.5, cartaReajustada:73492.5, taxaAdm:0.154, fundoReserva:0.035, creditoFundoReservaFinal:2270.36},
+    {id:"722-576-0", grupo:"722", cota:"576-0", banco:"SANTANDER", empresa:"SERBASE", socio:"GECIONIL GOMES PALMA DA SILVA", bemVinculado:"POLO TRACK 1.0 MPI", bemAlienado:"VAN FÁBRICA", situacao:"CONTEMPLADO", diaVencimento:10, parcelasPagas:30, parcelasTotais:48, parcelasRestantes:18, andamento:62.5, valorParcela:581.48, valorPago:38070.9, pagoNaoInformado:false, valorPendente:10466.61, pendenteEstimado:false, valorAtrasado:0, parcelaFinal:"2028-02-15", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:39831.05, lanceEmbutido:13137.49, valorUtilizado:26693.56, cartaInicial:38715.6, cartaReajustada:42543.6, taxaAdm:0.164, fundoReserva:0.035, creditoFundoReservaFinal:1355.05},
+    {id:"723-647-0", grupo:"723", cota:"647-0", banco:"SANTANDER", empresa:"SERBASE", socio:"GECIONIL GOMES PALMA DA SILVA", bemVinculado:"ARGO DRIVE 1.0 4P", bemAlienado:"VAN FÁBRICA", situacao:"CONTEMPLADO", diaVencimento:10, parcelasPagas:30, parcelasTotais:48, parcelasRestantes:18, andamento:62.5, valorParcela:951.43, valorPago:64963.61, pagoNaoInformado:false, valorPendente:17125.44, pendenteEstimado:false, valorAtrasado:0, parcelaFinal:"2028-02-04", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:66736.43, lanceEmbutido:22011.72, valorUtilizado:44724.71, cartaInicial:64867.5, cartaReajustada:73492.5, taxaAdm:0.164, fundoReserva:0.035, creditoFundoReservaFinal:2270.36},
+    {id:"726-957-0", grupo:"726", cota:"957-0", banco:"SANTANDER", empresa:"SERBASE", socio:"GECIONIL GOMES PALMA DA SILVA", bemVinculado:"POLO TRACK 1.0 MPI", bemAlienado:"VAN FÁBRICA", situacao:"QUITADO", diaVencimento:10, parcelasPagas:64, parcelasTotais:64, parcelasRestantes:0, andamento:100.0, valorParcela:441.9, valorPago:47736.97, pagoNaoInformado:false, valorPendente:0.0, pendenteEstimado:false, valorAtrasado:0, parcelaFinal:null, statusFinanceiro:"Quitado", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:29294.13, lanceEmbutido:13249.47, valorUtilizado:16044.66, cartaInicial:42543.6, cartaReajustada:42543.6, taxaAdm:0.174, fundoReserva:0.035, creditoFundoReservaFinal:1489.03},
+    {id:"730-170-0", grupo:"730", cota:"170-0", banco:"SANTANDER", empresa:"BF FOOD", socio:"LUIZ OTAVIO VESPA SANTOS", bemVinculado:"TAOS HIGHLINE", bemAlienado:"N/D", situacao:"NÃO CONTEMPLADO", diaVencimento:10, parcelasPagas:25, parcelasTotais:94, parcelasRestantes:69, andamento:26.6, valorParcela:3390.68, valorPago:0.0, pagoNaoInformado:true, valorPendente:233956.92, pendenteEstimado:true, valorAtrasado:0, parcelaFinal:"2030-12-01", statusFinanceiro:"Cancelada", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:null, lanceEmbutido:null, valorUtilizado:null, cartaInicial:null, cartaReajustada:null, taxaAdm:null, fundoReserva:null, creditoFundoReservaFinal:null},
+    {id:"749-47-0", grupo:"749", cota:"47-0", banco:"SANTANDER", empresa:"BF FOOD", socio:"LUIZ OTAVIO VESPA SANTOS", bemVinculado:"CRÉDITO IPCA A64", bemAlienado:"N/D", situacao:"NÃO CONTEMPLADO", diaVencimento:10, parcelasPagas:19, parcelasTotais:102, parcelasRestantes:83, andamento:18.6, valorParcela:3998.28, valorPago:0.0, pagoNaoInformado:true, valorPendente:331857.24, pendenteEstimado:true, valorAtrasado:0, parcelaFinal:"2031-12-01", statusFinanceiro:"Cancelada", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:null, lanceEmbutido:null, valorUtilizado:null, cartaInicial:null, cartaReajustada:null, taxaAdm:null, fundoReserva:null, creditoFundoReservaFinal:null},
+    {id:"749-615-0", grupo:"749", cota:"615-0", banco:"SANTANDER", empresa:"BF FOOD", socio:"LUIZ OTAVIO VESPA SANTOS", bemVinculado:"CRÉDITO IPCA A64", bemAlienado:"N/D", situacao:"NÃO CONTEMPLADO", diaVencimento:10, parcelasPagas:15, parcelasTotais:98, parcelasRestantes:83, andamento:15.3, valorParcela:3998.28, valorPago:0.0, pagoNaoInformado:true, valorPendente:331857.24, pendenteEstimado:true, valorAtrasado:0, parcelaFinal:"2031-12-01", statusFinanceiro:"Cancelada", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:null, lanceEmbutido:null, valorUtilizado:null, cartaInicial:null, cartaReajustada:null, taxaAdm:null, fundoReserva:null, creditoFundoReservaFinal:null},
+    {id:"5025-193-0", grupo:"5025", cota:"193-0", banco:"SANTANDER", empresa:"BF FOOD", socio:"LUIZ OTAVIO VESPA SANTOS", bemVinculado:"ACCELO 1317/46 6X2 - PESADOS", bemAlienado:"N/D", situacao:"NÃO CONTEMPLADO", diaVencimento:10, parcelasPagas:27, parcelasTotais:93, parcelasRestantes:66, andamento:29.0, valorParcela:2804.86, valorPago:0.0, pagoNaoInformado:true, valorPendente:185120.76, pendenteEstimado:true, valorAtrasado:0, parcelaFinal:"2030-09-01", statusFinanceiro:"Cancelada", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:null, lanceEmbutido:null, valorUtilizado:null, cartaInicial:null, cartaReajustada:null, taxaAdm:null, fundoReserva:null, creditoFundoReservaFinal:null},
+    {id:"718-2306-0", grupo:"718", cota:"2306-0", banco:"SANTANDER", empresa:"CORN FOOD", socio:"ADRIANE VESPA ALVES", bemVinculado:"ARGO DRIVE 1.0 4P", bemAlienado:"N/D", situacao:"NÃO CONTEMPLADO", diaVencimento:10, parcelasPagas:0, parcelasTotais:44, parcelasRestantes:44, andamento:0.0, valorParcela:2081.07, valorPago:0.0, pagoNaoInformado:false, valorPendente:91567.08, pendenteEstimado:true, valorAtrasado:0, parcelaFinal:"2027-09-01", statusFinanceiro:"Cancelada", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:null, lanceEmbutido:null, valorUtilizado:null, cartaInicial:null, cartaReajustada:null, taxaAdm:null, fundoReserva:null, creditoFundoReservaFinal:null},
+    {id:"718-2308-0", grupo:"718", cota:"2308-0", banco:"SANTANDER", empresa:"CORN FOOD", socio:"ADRIANE VESPA ALVES", bemVinculado:"ARGO DRIVE 1.0 4P", bemAlienado:"N/D", situacao:"NÃO CONTEMPLADO", diaVencimento:10, parcelasPagas:0, parcelasTotais:44, parcelasRestantes:44, andamento:0.0, valorParcela:2081.07, valorPago:0.0, pagoNaoInformado:false, valorPendente:91567.08, pendenteEstimado:true, valorAtrasado:0, parcelaFinal:"2027-09-01", statusFinanceiro:"Cancelada", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:null, lanceEmbutido:null, valorUtilizado:null, cartaInicial:null, cartaReajustada:null, taxaAdm:null, fundoReserva:null, creditoFundoReservaFinal:null},
+    {id:"726-766-0", grupo:"726", cota:"766-0", banco:"SANTANDER", empresa:"CORN FOOD", socio:"ADRIANE VESPA ALVES", bemVinculado:"MOBI LIKE 1.0 MANUAL", bemAlienado:"N/D", situacao:"NÃO CONTEMPLADO", diaVencimento:10, parcelasPagas:0, parcelasTotais:65, parcelasRestantes:65, andamento:0.0, valorParcela:696.24, valorPago:0.0, pagoNaoInformado:false, valorPendente:45255.6, pendenteEstimado:true, valorAtrasado:0, parcelaFinal:"2029-06-01", statusFinanceiro:"Cancelada", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:null, lanceEmbutido:null, valorUtilizado:null, cartaInicial:null, cartaReajustada:null, taxaAdm:null, fundoReserva:null, creditoFundoReservaFinal:null},
+    {id:"695-1038-0", grupo:"695", cota:"1038-0", banco:"SANTANDER", empresa:"CORN FOOD", socio:"ADRIANE VESPA ALVES", bemVinculado:"MOBI LIKE 1.0 MANUAL", bemAlienado:"VAN VESPA", situacao:"QUITADO", diaVencimento:30, parcelasPagas:34, parcelasTotais:34, parcelasRestantes:0, andamento:100.0, valorParcela:645.92, valorPago:41907.66, pagoNaoInformado:false, valorPendente:0.0, pendenteEstimado:true, valorAtrasado:0, parcelaFinal:"2026-11-01", statusFinanceiro:"Quitado", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:null, lanceEmbutido:null, valorUtilizado:0.0, cartaInicial:null, cartaReajustada:null, taxaAdm:null, fundoReserva:null, creditoFundoReservaFinal:0.0},
+    {id:"718-1843-0", grupo:"718", cota:"1843-0", banco:"SANTANDER", empresa:"CORN FOOD", socio:"ADRIANE VESPA ALVES", bemVinculado:"ARGO DRIVE 1.0 4P", bemAlienado:"VAN VESPA", situacao:"CONTEMPLADO", diaVencimento:10, parcelasPagas:31, parcelasTotais:44, parcelasRestantes:13, andamento:70.5, valorParcela:1009.66, valorPago:68709.04, pagoNaoInformado:false, valorPendente:12557.23, pendenteEstimado:false, valorAtrasado:0, parcelaFinal:"2027-09-10", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:69281.31, lanceEmbutido:21697.59, valorUtilizado:47583.72, cartaInicial:64867.5, cartaReajustada:73492.5, taxaAdm:0.14, fundoReserva:0.035, creditoFundoReservaFinal:2270.36},
+    {id:"718-2314-0", grupo:"718", cota:"2314-0", banco:"SANTANDER", empresa:"CORN FOOD", socio:"ADRIANE VESPA ALVES", bemVinculado:"ARGO DRIVE 1.0 4P", bemAlienado:"VAN VESPA", situacao:"CONTEMPLADO", diaVencimento:10, parcelasPagas:31, parcelasTotais:44, parcelasRestantes:13, andamento:70.5, valorParcela:1035.53, valorPago:70465.45, pagoNaoInformado:false, valorPendente:12875.38, pendenteEstimado:false, valorAtrasado:0, parcelaFinal:"2027-09-10", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:69229.96, lanceEmbutido:22251.22, valorUtilizado:46978.74, cartaInicial:64867.5, cartaReajustada:73492.5, taxaAdm:0.17, fundoReserva:0.035, creditoFundoReservaFinal:2270.36},
+    {id:"726-729-0", grupo:"726", cota:"729-0", banco:"SANTANDER", empresa:"CORN FOOD", socio:"ADRIANE VESPA ALVES", bemVinculado:"MOBI LIKE 1.0 MANUAL", bemAlienado:"VAN VESPA", situacao:"CONTEMPLADO", diaVencimento:10, parcelasPagas:31, parcelasTotais:65, parcelasRestantes:34, andamento:47.7, valorParcela:319.95, valorPago:31696.99, pagoNaoInformado:false, valorPendente:10177.66, pendenteEstimado:false, valorAtrasado:0, parcelaFinal:"2029-06-10", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:34827.08, lanceEmbutido:11480.92, valorUtilizado:23346.16, cartaInicial:32395.5, cartaReajustada:37570.5, taxaAdm:0.2, fundoReserva:0.035, creditoFundoReservaFinal:1133.84},
+    {id:"726-780-0", grupo:"726", cota:"780-0", banco:"SANTANDER", empresa:"CORN FOOD", socio:"ADRIANE VESPA ALVES", bemVinculado:"MOBI LIKE 1.0 MANUAL", bemAlienado:"VAN VESPA", situacao:"CONTEMPLADO", diaVencimento:10, parcelasPagas:31, parcelasTotais:65, parcelasRestantes:34, andamento:47.7, valorParcela:319.95, valorPago:31692.78, pagoNaoInformado:false, valorPendente:10186.63, pendenteEstimado:false, valorAtrasado:0, parcelaFinal:"2029-06-10", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:34827.08, lanceEmbutido:11480.92, valorUtilizado:23346.16, cartaInicial:32395.5, cartaReajustada:37570.5, taxaAdm:0.2, fundoReserva:0.035, creditoFundoReservaFinal:1133.84},
+    {id:"726-824-0", grupo:"726", cota:"824-0", banco:"SANTANDER", empresa:"CORN FOOD", socio:"ADRIANE VESPA ALVES", bemVinculado:"MOBI LIKE 1.0 MANUAL", bemAlienado:"VAN VESPA", situacao:"CONTEMPLADO", diaVencimento:10, parcelasPagas:31, parcelasTotais:65, parcelasRestantes:34, andamento:47.7, valorParcela:319.95, valorPago:31692.78, pagoNaoInformado:false, valorPendente:10186.63, pendenteEstimado:false, valorAtrasado:0, parcelaFinal:"2029-06-10", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:34827.08, lanceEmbutido:11480.92, valorUtilizado:23346.16, cartaInicial:32395.5, cartaReajustada:37570.5, taxaAdm:0.2, fundoReserva:0.035, creditoFundoReservaFinal:1133.84},
+    {id:"695-1001-0", grupo:"695", cota:"1001-0", banco:"SANTANDER", empresa:"CORN FOOD", socio:"ADRIANE VESPA ALVES", bemVinculado:"MOBI LIKE 1.0 MANUAL", bemAlienado:"VAN VESPA", situacao:"CONTEMPLADO", diaVencimento:30, parcelasPagas:31, parcelasTotais:34, parcelasRestantes:3, andamento:91.2, valorParcela:600.36, valorPago:40039.2, pagoNaoInformado:false, valorPendente:1658.13, pendenteEstimado:false, valorAtrasado:0, parcelaFinal:"2026-10-30", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:34908.03, lanceEmbutido:11202.11, valorUtilizado:23705.92, cartaInicial:32395.5, cartaReajustada:37570.5, taxaAdm:0.17, fundoReserva:0.035, creditoFundoReservaFinal:1133.84},
+    {id:"730-880-0", grupo:"730", cota:"880-0", banco:"SANTANDER", empresa:"AMGEZA", socio:"ADRIANE VESPA ALVES", bemVinculado:"95% RAV4 HYBRID 2.5L HEV 4WD SX CONNECT AT", bemAlienado:"CAMINHÃO VESPA", situacao:"CONTEMPLADO", diaVencimento:10, parcelasPagas:29, parcelasTotais:81, parcelasRestantes:52, andamento:35.8, valorParcela:3740.54, valorPago:208390.04, pagoNaoInformado:false, valorPendente:184769.58, pendenteEstimado:false, valorAtrasado:0, parcelaFinal:"2030-12-10", statusFinanceiro:"Em dia", prioridade:"BAIXA", proximaAcao:"Acompanhar mensal", cartaContemplacao:349051.08, lanceEmbutido:0.0, valorUtilizado:349051.08, cartaInicial:331825.5, cartaReajustada:331825.5, taxaAdm:0.128, fundoReserva:0.035, creditoFundoReservaFinal:11613.89}
   ];
 
   /* =========================================================
@@ -455,18 +454,41 @@
   const brl = v => (v||0).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
   const pct = v => v.toLocaleString('pt-BR', {minimumFractionDigits:1, maximumFractionDigits:1}) + '%';
   const parseISO = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
-  const fmtDate = d => d.toLocaleDateString('pt-BR');
+  const fmtDate = d => d ? d.toLocaleDateString('pt-BR') : '—';
   const subMonths = (d,n) => { const r = new Date(d); r.setMonth(r.getMonth()-n); return r; };
+  const bemLabel = b => (b === 'N/D' ? '—' : b);
+  const pagoDisplay = c => c.pagoNaoInformado ? '<span class="badge baixa">não informado</span>' : brl(c.valorPago);
+  const pendenteDisplay = c => {
+    if(c.statusFinanceiro === 'Cancelada') return '—';
+    return c.valorPendente ? brl(c.valorPendente) + (c.pendenteEstimado ? ' <span title="estimado a partir das parcelas restantes">*</span>' : '') : '—';
+  };
+  function taxaAdmMedia(){
+    const vals = consorcios.map(c=>c.taxaAdm).filter(v=>v!=null);
+    return vals.length ? vals.reduce((a,b)=>a+b,0)/vals.length : 0.16;
+  }
+  function fundoReservaPadrao(){
+    const vals = consorcios.map(c=>c.fundoReserva).filter(v=>v!=null);
+    return vals.length ? vals[0] : 0.035;
+  }
+  function estimativaRetorno(c, taxaMedia, fundoPadrao){
+    if(c.pagoNaoInformado) return null;
+    const taxa = c.taxaAdm != null ? c.taxaAdm : taxaMedia;
+    const fundo = c.fundoReserva != null ? c.fundoReserva : fundoPadrao;
+    return Math.max(0, Math.round(c.valorPago * (1 - taxa - fundo) * 100) / 100);
+  }
 
   const ICON = {
     van: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 8h13v9H2z"/><path d="M15 11h4l3 3v3h-7z"/><circle cx="6" cy="18" r="1.6"/><circle cx="18" cy="18" r="1.6"/></svg>',
     truck: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 6h11v10H1z"/><path d="M12 10h5l4 3v3h-9z"/><circle cx="5.5" cy="18" r="1.6"/><circle cx="17.5" cy="18" r="1.6"/></svg>',
+    clock: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
+    cancel: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>',
     chevron: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="9 6 15 12 9 18"/></svg>'
   };
 
   function statusBadge(s){
     if(s === 'Quitado') return '<span class="badge quitado">Quitado</span>';
     if(s === 'Atrasado') return '<span class="badge atrasado">Atrasado</span>';
+    if(s === 'Cancelada') return '<span class="badge cancelada">Cancelada</span>';
     return '<span class="badge emdia">Em dia</span>';
   }
   function prioridadeBadge(p){ return '<span class="badge baixa">'+p+'</span>'; }
@@ -475,36 +497,69 @@
      CÁLCULOS DERIVADOS
   ========================================================= */
   function computeKpis(list){
-    const totalPago = list.reduce((a,c)=>a+c.valorPago,0);
-    const totalPendente = list.reduce((a,c)=>a+c.valorPendente,0);
+    const totalPago = list.filter(c=>!c.pagoNaoInformado).reduce((a,c)=>a+c.valorPago,0);
+    const naoInformados = list.filter(c=>c.pagoNaoInformado).length;
+    const semCancelada = list.filter(c=>c.statusFinanceiro!=='Cancelada');
+    const totalPendente = semCancelada.reduce((a,c)=>a+c.valorPendente,0);
+    const estimados = semCancelada.filter(c=>c.pendenteEstimado).length;
     const totalAtrasado = list.reduce((a,c)=>a+c.valorAtrasado,0);
-    const ativas = list.filter(c=>c.statusFinanceiro!=='Quitado');
+    const ativas = list.filter(c=>c.statusFinanceiro==='Em dia');
     const parcelaMensal = ativas.reduce((a,c)=>a+c.valorParcela,0);
     const quitadas = list.filter(c=>c.statusFinanceiro==='Quitado').length;
+    const canceladas = list.filter(c=>c.statusFinanceiro==='Cancelada').length;
     const progressoMedio = list.reduce((a,c)=>a+c.andamento,0)/list.length;
-    return {totalPago, totalPendente, totalAtrasado, parcelaMensal, quitadas, progressoMedio, total:list.length};
+    return {totalPago, totalPendente, totalAtrasado, parcelaMensal, quitadas, canceladas, ativasCount:ativas.length, progressoMedio, total:list.length, naoInformados, estimados};
   }
 
   function computeBens(list){
     const byBem = {};
-    list.forEach(c=>{
+    list.filter(c=>c.bemAlienado !== 'N/D').forEach(c=>{
       if(!byBem[c.bemAlienado]) byBem[c.bemAlienado] = {nome:c.bemAlienado, empresa:c.empresa, cotas:[]};
       byBem[c.bemAlienado].cotas.push(c);
     });
     return Object.values(byBem).map(b=>{
       const pago = b.cotas.reduce((a,c)=>a+c.valorPago,0);
       const pendente = b.cotas.reduce((a,c)=>a+c.valorPendente,0);
-      const ativas = b.cotas.filter(c=>c.statusFinanceiro!=='Quitado');
+      const ativas = b.cotas.filter(c=>c.statusFinanceiro==='Em dia');
       const parcelaMensal = ativas.reduce((a,c)=>a+c.valorParcela,0);
-      const inicioEstimado = b.cotas.map(c=>subMonths(parseISO(c.parcelaFinal), c.parcelasTotais-1))
-                                     .sort((a,b2)=>a-b2)[0];
-      const fim = b.cotas.map(c=>parseISO(c.parcelaFinal)).sort((a,b2)=>b2-a)[0];
+      const comData = b.cotas.filter(c=>c.parcelaFinal);
+      const inicioEstimado = comData.length
+        ? comData.map(c=>subMonths(parseISO(c.parcelaFinal), c.parcelasTotais-1)).sort((a,b2)=>a-b2)[0]
+        : null;
+      const fim = comData.length
+        ? comData.map(c=>parseISO(c.parcelaFinal)).sort((a,b2)=>b2-a)[0]
+        : null;
       return {
         nome:b.nome, empresa:b.empresa, cotas:b.cotas.sort((a,c)=>c.andamento-a.andamento),
         pago, pendente, parcelaMensal, inicioEstimado, fim,
-        pctPago: pago/(pago+pendente)*100
+        pctPago: pago/(pago+pendente)*100, tipo:'veiculo'
       };
     }).sort((a,b)=>b.pago-a.pago);
+  }
+
+  // Cotas canceladas: agrupadas à parte, com estimativa de retorno
+  // (valor pago × (1 − taxa de administração − fundo de reserva)).
+  // Quando a cota não tem taxa própria informada, usa a média das
+  // demais cotas da carteira — é só uma aproximação, o valor real
+  // depende do regulamento da administradora.
+  function computeCanceladas(list){
+    const cotas = list.filter(c => c.statusFinanceiro === 'Cancelada');
+    if(!cotas.length) return null;
+    const taxaMedia = taxaAdmMedia();
+    const fundoPadrao = fundoReservaPadrao();
+    let total = 0, semValor = 0;
+    const detalhado = cotas.map(c=>{
+      const est = estimativaRetorno(c, taxaMedia, fundoPadrao);
+      if(est === null) semValor++; else total += est;
+      return Object.assign({}, c, {estimativaRetorno: est});
+    });
+    return {
+      nome:'Cotas Canceladas',
+      empresa:[...new Set(cotas.map(c=>c.empresa))].join(' / '),
+      cotas: detalhado.sort((a,b)=>(b.estimativaRetorno||0)-(a.estimativaRetorno||0)),
+      totalEstimado: Math.round(total*100)/100, semValor, taxaMedia, fundoPadrao,
+      tipo:'canceladas'
+    };
   }
 
   /* =========================================================
@@ -514,9 +569,9 @@
     const k = computeKpis(consorcios);
     const emAtraso = consorcios.filter(c=>c.statusFinanceiro==='Atrasado').length;
     document.getElementById('kpiGrid').innerHTML = `
-      <div class="kpi"><div class="label">Cotas ativas</div><div class="value">${k.total}</div><div class="sub">${k.quitadas} quitada(s)</div></div>
-      <div class="kpi"><div class="label">Total pago</div><div class="value green">${brl(k.totalPago)}</div><div class="sub">${k.quitadas} cota(s) quitada(s)</div></div>
-      <div class="kpi"><div class="label">Saldo pendente</div><div class="value">${brl(k.totalPendente)}</div><div class="sub">a vencer</div></div>
+      <div class="kpi"><div class="label">Total de cotas</div><div class="value">${k.total}</div><div class="sub">${k.ativasCount} ativas &middot; ${k.quitadas} quitadas &middot; ${k.canceladas} canceladas</div></div>
+      <div class="kpi"><div class="label">Total pago</div><div class="value green">${brl(k.totalPago)}</div><div class="sub">${k.naoInformados ? k.naoInformados+' cota(s) sem valor informado' : k.quitadas+' cota(s) quitada(s)'}</div></div>
+      <div class="kpi"><div class="label">Saldo pendente</div><div class="value">${brl(k.totalPendente)}</div><div class="sub">${k.estimados ? k.estimados+' cota(s) com valor estimado *' : 'a vencer'}</div></div>
       <div class="kpi"><div class="label">Parcela mensal total</div><div class="value gold">${brl(k.parcelaMensal)}</div><div class="sub">parcelas ativas</div></div>
       <div class="kpi"><div class="label">Em atraso</div><div class="value">${brl(k.totalAtrasado)}</div><div class="sub">${emAtraso===0?'tudo em dia':emAtraso+' cota(s)'}</div></div>
       <div class="kpi"><div class="label">Progresso médio</div><div class="value gold">${pct(k.progressoMedio)}</div><div class="sub">${k.total} cota(s)</div></div>
@@ -529,7 +584,28 @@
   let bensCache = [];
   function renderBens(){
     bensCache = computeBens(consorcios);
-    document.getElementById('bensGrid').innerHTML = bensCache.map((b,i)=>`
+    const canceladas = computeCanceladas(consorcios);
+    if(canceladas) bensCache.push(canceladas);
+    document.getElementById('bensGrid').innerHTML = bensCache.map((b,i)=>{
+      if(b.tipo === 'canceladas'){
+        return `
+      <div class="bem-card pendente-card" data-idx="${i}">
+        <div class="head">
+          <div class="bem-icon muted">${ICON.cancel}</div>
+          <div class="titles">
+            <div class="t">${b.nome}</div>
+            <div class="s">${b.empresa} &middot; ${b.cotas.length} cota(s)</div>
+          </div>
+        </div>
+        <div class="bem-row"><span>Estimado a receber</span><b style="color:var(--brand-strong)">${brl(b.totalEstimado)}</b></div>
+        ${b.semValor ? `<div class="bem-row"><span>Sem valor pago informado</span><b>${b.semValor} cota(s)</b></div>` : ''}
+        <div class="bem-foot">
+          <span class="bem-pct" style="color:var(--text-faint); font-size:10.5px; font-weight:400;">aprox., líquido de taxa adm + fundo reserva</span>
+          <span class="ver-painel">Ver painel ${ICON.chevron}</span>
+        </div>
+      </div>`;
+      }
+      return `
       <div class="bem-card" data-idx="${i}">
         <div class="head">
           <div class="bem-icon">${b.nome.includes('CAMINHÃO') ? ICON.truck : ICON.van}</div>
@@ -545,8 +621,8 @@
           <span class="bem-pct">${pct(b.pctPago)} pago</span>
           <span class="ver-painel">Ver painel ${ICON.chevron}</span>
         </div>
-      </div>
-    `).join('');
+      </div>`;
+    }).join('');
     document.querySelectorAll('.bem-card').forEach(el=>{
       el.addEventListener('click', ()=> openBemSheet(bensCache[Number(el.dataset.idx)]));
     });
@@ -558,8 +634,10 @@
   function populateFilters(){
     const empresas = [...new Set(consorcios.map(c=>c.empresa))].sort();
     const statuses = [...new Set(consorcios.map(c=>c.statusFinanceiro))];
-    document.getElementById('filterEmpresa').innerHTML += empresas.map(e=>`<option value="${e}">${e}</option>`).join('');
-    document.getElementById('filterStatus').innerHTML += statuses.map(s=>`<option value="${s}">${s}</option>`).join('');
+    document.getElementById('filterEmpresa').innerHTML = '<option value="">Todas as empresas</option>' +
+      empresas.map(e=>`<option value="${e}">${e}</option>`).join('');
+    document.getElementById('filterStatus').innerHTML = '<option value="">Todos os status</option>' +
+      statuses.map(s=>`<option value="${s}">${s}</option>`).join('');
   }
 
   function matchesSearch(c, term){
@@ -588,7 +666,7 @@
       <tr>
         <td class="cell-empresa" data-label="Empresa / Sócio"><div class="socio">${c.empresa}</div><div class="nome">${c.socio}</div></td>
         <td class="mono" data-label="Grupo / Cota">G${c.grupo} &middot; C${c.cota}</td>
-        <td class="cell-bem" data-label="Bem"><div class="v">${c.bemVinculado}</div><div class="a">${c.bemAlienado}</div></td>
+        <td class="cell-bem" data-label="Bem"><div class="v">${c.bemVinculado}</div><div class="a">${bemLabel(c.bemAlienado)}</div></td>
         <td data-label="Andamento">
           <div class="andamento-cell">
             <div class="mini-bar"><span style="width:${c.andamento}%"></span></div>
@@ -596,9 +674,9 @@
           </div>
         </td>
         <td class="num" data-label="Parcela">${brl(c.valorParcela)}</td>
-        <td class="num" data-label="Pago">${brl(c.valorPago)}</td>
-        <td class="num" data-label="Pendente">${c.valorPendente ? brl(c.valorPendente) : '—'}</td>
-        <td class="mono" data-label="Final">${fmtDate(parseISO(c.parcelaFinal))}</td>
+        <td class="num" data-label="Pago">${pagoDisplay(c)}</td>
+        <td class="num" data-label="Pendente">${pendenteDisplay(c)}</td>
+        <td class="mono" data-label="Final">${c.parcelaFinal ? fmtDate(parseISO(c.parcelaFinal)) : '—'}</td>
         <td data-label="Status">${statusBadge(c.statusFinanceiro)}</td>
         <td data-label="Prioridade">${prioridadeBadge(c.prioridade)}</td>
       </tr>
@@ -609,7 +687,7 @@
      RENDER: Composição das parcelas mensais
   ========================================================= */
   function renderComposicao(){
-    const ativas = consorcios.filter(c=>c.statusFinanceiro!=='Quitado').sort((a,b)=>b.valorParcela-a.valorParcela);
+    const ativas = consorcios.filter(c=>c.statusFinanceiro==='Em dia').sort((a,b)=>b.valorParcela-a.valorParcela);
     const total = ativas.reduce((a,c)=>a+c.valorParcela,0);
     const max = ativas[0] ? ativas[0].valorParcela : 1;
     document.getElementById('composicaoTotal').textContent = brl(total);
@@ -619,7 +697,7 @@
           <div class="tag">G${c.grupo} C${c.cota}</div>
         </div>
         <div>
-          <div class="lbl">${c.empresa} (${c.bemAlienado})</div>
+          <div class="lbl">${c.empresa} (${bemLabel(c.bemAlienado)})</div>
           <div class="comp-bar"><span style="width:${(c.valorParcela/max*100)}%"></span></div>
         </div>
         <div class="val">${brl(c.valorParcela)}</div>
@@ -631,7 +709,7 @@
      RENDER: Cronograma de quitação
   ========================================================= */
   function renderCronograma(){
-    const ativas = consorcios.filter(c=>c.statusFinanceiro!=='Quitado')
+    const ativas = consorcios.filter(c=>c.statusFinanceiro==='Em dia')
       .sort((a,b)=> parseISO(a.parcelaFinal) - parseISO(b.parcelaFinal));
     document.getElementById('cronogramaList').innerHTML = ativas.map(c=>`
       <div class="tl-item">
@@ -639,7 +717,7 @@
           <div><span class="g">G${c.grupo} C${c.cota}</span><span class="veh">${c.bemVinculado}</span></div>
           <span class="date">${fmtDate(parseISO(c.parcelaFinal))}</span>
         </div>
-        <div class="tl-sub">${c.situacao} &middot; Alienado: ${c.bemAlienado} &middot; ${c.parcelasRestantes} parcelas &middot; ${c.parcelasRestantes} meses</div>
+        <div class="tl-sub">${c.situacao} &middot; Alienado: ${bemLabel(c.bemAlienado)} &middot; ${c.parcelasRestantes} parcelas &middot; ${c.parcelasRestantes} meses</div>
       </div>
     `).join('');
   }
@@ -654,17 +732,56 @@
     document.getElementById('sheetTitle').textContent = bem.nome;
     document.getElementById('sheetSubtitle').textContent = bem.empresa + ' · ' + bem.cotas.length + ' cota(s)';
 
-    const cartaCotas = bem.cotas.filter(c=>c.cartaUtilizada != null);
+    if(bem.tipo === 'canceladas'){
+      const kpiBlock = `
+      <div class="sheet-kpis">
+        <div class="sheet-kpi"><div class="l">Estimado a receber</div><div class="v" style="color:var(--brand-strong)">${brl(bem.totalEstimado)}</div></div>
+        <div class="sheet-kpi"><div class="l">Sem valor pago informado</div><div class="v">${bem.semValor} cota(s)</div></div>
+        <div class="sheet-kpi" style="grid-column:1 / -1"><div class="l">Metodologia (aproximada)</div><div class="v" style="font-size:12.5px; font-weight:400; color:var(--text-muted); line-height:1.5;">Valor pago × (1 − taxa de administração − fundo de reserva). Quando a cota não tem taxa própria informada, uso a média da carteira: ${(bem.taxaMedia*100).toFixed(1)}% de taxa de adm e ${(bem.fundoPadrao*100).toFixed(1)}% de fundo de reserva. O valor real de devolução depende do regulamento da administradora e só é definido no encerramento do grupo.</div></div>
+      </div>`;
+      document.getElementById('sheetBody').innerHTML = `
+      ${kpiBlock}
+      <div class="sheet-section-title">Cotas (${bem.cotas.length})</div>
+      ${bem.cotas.map(c=>`
+        <div class="cota-card" data-cid="${c.id}">
+          <div class="row1">
+            <span class="id">G${c.grupo} C${c.cota}</span>
+            <span class="pct">${c.estimativaRetorno==null ? '—' : brl(c.estimativaRetorno)}</span>
+          </div>
+          <div class="veh">${c.bemVinculado}</div>
+          <div class="cota-detail">
+            <div class="dr"><span>Sócio</span><b>${c.socio}</b></div>
+            <div class="dr"><span>Banco</span><b>${c.banco}</b></div>
+            <div class="dr"><span>Parcelas pagas</span><b>${c.parcelasPagas}/${c.parcelasTotais}</b></div>
+            <div class="dr"><span>Valor pago</span><b>${pagoDisplay(c)}</b></div>
+            <div class="dr"><span>Taxa de adm usada</span><b>${((c.taxaAdm != null ? c.taxaAdm : bem.taxaMedia)*100).toFixed(1)}%${c.taxaAdm == null ? ' (média)' : ''}</b></div>
+            <div class="dr"><span>Estimativa de retorno</span><b>${c.estimativaRetorno==null ? 'não calculável (falta valor pago)' : brl(c.estimativaRetorno)}</b></div>
+          </div>
+        </div>
+      `).join('')}
+    `;
+      document.querySelectorAll('#sheetBody .cota-card').forEach(el=>{
+        el.addEventListener('click', ()=> el.classList.toggle('expanded'));
+      });
+      overlay.classList.add('open');
+      sheet.classList.add('open');
+      return;
+    }
+
+    const cartaCotas = bem.cotas.filter(c=>c.cartaInicial != null);
     const cartaSection = cartaCotas.length ? buildCartaSection(cartaCotas) : '';
 
-    document.getElementById('sheetBody').innerHTML = `
+    const kpiBlock = `
       <div class="sheet-kpis">
         <div class="sheet-kpi"><div class="l">Pago</div><div class="v" style="color:var(--success)">${brl(bem.pago)}</div></div>
         <div class="sheet-kpi"><div class="l">Pendente</div><div class="v">${brl(bem.pendente)}</div></div>
         <div class="sheet-kpi"><div class="l">Parcela mensal</div><div class="v" style="color:var(--brand-strong)">${brl(bem.parcelaMensal)}</div></div>
         <div class="sheet-kpi"><div class="l">Início do pagamento</div><div class="v" style="font-size:13px">${fmtDate(bem.inicioEstimado)}</div></div>
         <div class="sheet-kpi" style="grid-column:1 / -1"><div class="l">Fim do pagamento</div><div class="v" style="font-size:13px">${fmtDate(bem.fim)}</div></div>
-      </div>
+      </div>`;
+
+    document.getElementById('sheetBody').innerHTML = `
+      ${kpiBlock}
       ${cartaSection}
       <div class="sheet-section-title">Cotas (${bem.cotas.length})</div>
       ${bem.cotas.map((c,i)=>`
@@ -680,9 +797,9 @@
             <div class="dr"><span>Situação</span><b>${c.situacao}</b></div>
             <div class="dr"><span>Parcelas</span><b>${c.parcelasPagas}/${c.parcelasTotais} (${c.parcelasRestantes} restantes)</b></div>
             <div class="dr"><span>Parcela mensal</span><b>${brl(c.valorParcela)}</b></div>
-            <div class="dr"><span>Pago</span><b>${brl(c.valorPago)}</b></div>
-            <div class="dr"><span>Pendente</span><b>${c.valorPendente ? brl(c.valorPendente) : '—'}</b></div>
-            <div class="dr"><span>Parcela final</span><b>${fmtDate(parseISO(c.parcelaFinal))}</b></div>
+            <div class="dr"><span>Pago</span><b>${pagoDisplay(c)}</b></div>
+            <div class="dr"><span>Pendente</span><b>${pendenteDisplay(c)}</b></div>
+            <div class="dr"><span>Parcela final</span><b>${c.parcelaFinal ? fmtDate(parseISO(c.parcelaFinal)) : '—'}</b></div>
             <div class="dr"><span>Status</span><b>${c.statusFinanceiro}</b></div>
             <div class="dr"><span>Próxima ação</span><b>${c.proximaAcao}</b></div>
           </div>
@@ -698,21 +815,27 @@
   }
 
   function buildCartaSection(cotas){
-    const soma = k => cotas.reduce((a,c)=>a+(c[k]||0),0);
-    const utilizada = soma('cartaUtilizada'), lance = soma('lanceEmbutido'),
-          inicial = soma('cartaInicial'), reajustada = soma('cartaReajustada'),
-          pagoBem = cotas.reduce((a,c)=>a+c.valorPago,0), pendBem = cotas.reduce((a,c)=>a+c.valorPendente,0);
+    // Campos conforme a planilha de origem:
+    // - cartaContemplacao = valor da carta no momento da contemplação (utilizado + lance embutido)
+    // - cartaInicial / cartaReajustada = valor nominal do bem e seu valor corrigido (INCC) — a
+    //   variação abaixo compara esses dois, não a carta de contemplação.
+    const soma = k => cotas.reduce((a,c)=>a + (c[k]||0), 0);
+    const contemplacao = soma('cartaContemplacao'), lance = soma('lanceEmbutido'),
+          utilizado = soma('valorUtilizado'), inicial = soma('cartaInicial'),
+          reajustada = soma('cartaReajustada'),
+          pagoBem = cotas.reduce((a,c)=>a + (c.pagoNaoInformado?0:c.valorPago), 0),
+          pendBem = cotas.reduce((a,c)=>a + c.valorPendente, 0);
     const variacao = reajustada - inicial;
     const variacaoPct = inicial ? (variacao/inicial*100) : 0;
     return `
       <div class="sheet-section-title">Carta de crédito · totais</div>
       <div class="sheet-kpis">
-        <div class="sheet-kpi"><div class="l">Carta utilizada</div><div class="v">${brl(utilizada)}</div></div>
+        <div class="sheet-kpi"><div class="l">Carta na contemplação</div><div class="v">${brl(contemplacao)}</div></div>
         <div class="sheet-kpi"><div class="l">Lance embutido</div><div class="v">${brl(lance)}</div></div>
-        <div class="sheet-kpi"><div class="l">Carta inicial</div><div class="v">${brl(inicial)}</div></div>
-        <div class="sheet-kpi"><div class="l">Pago pela Serbase</div><div class="v" style="color:var(--success)">${brl(pagoBem)}</div></div>
-        <div class="sheet-kpi"><div class="l">Valor pendente</div><div class="v">${brl(pendBem)}</div></div>
-        <div class="sheet-kpi"><div class="l">Carta reajustada</div><div class="v">${brl(reajustada)} <span style="font-size:11px;color:${variacao>=0?'var(--danger)':'var(--success)'}">(${variacao>=0?'+':''}${brl(variacao)} &middot; ${variacaoPct.toFixed(1)}%)</span></div></div>
+        <div class="sheet-kpi"><div class="l">Valor utilizado</div><div class="v">${brl(utilizado)}</div></div>
+        <div class="sheet-kpi"><div class="l">Pago (cotas)</div><div class="v" style="color:var(--success)">${brl(pagoBem)}</div></div>
+        <div class="sheet-kpi"><div class="l">Pendente (cotas)</div><div class="v">${brl(pendBem)}</div></div>
+        <div class="sheet-kpi"><div class="l">Carta inicial → reajustada</div><div class="v" style="font-size:13px">${brl(inicial)} → ${brl(reajustada)}<br><span style="font-size:11px;color:${variacao>=0?'var(--danger)':'var(--success)'}">${variacao>=0?'+':''}${brl(variacao)} &middot; ${variacaoPct.toFixed(1)}%</span></div></div>
       </div>
     `;
   }
@@ -726,8 +849,218 @@
   document.addEventListener('keydown', e => { if(e.key === 'Escape') closeSheet(); });
 
   /* =========================================================
+     IMPORTAR PLANILHA (.xlsx) — client-side, via SheetJS
+     Mapeia as mesmas colunas da TABELA_ATUALIZADA_14_08.xlsx.
+     Aceita variações pequenas de cabeçalho (acentos/espaços/typo
+     "VALOR UTILIZADOO") através de getField().
+  ========================================================= */
+  const STORAGE_KEY = 'vespaConsorcio.data.v1';
+  const STORAGE_DATE_KEY = 'vespaConsorcio.updatedAt.v1';
+  let usingImported = false;
+
+  function normKey(k){ return k.toString().trim().toUpperCase().replace(/\s+/g,' '); }
+
+  function buildLookup(row){
+    const map = {};
+    Object.keys(row).forEach(k => { map[normKey(k)] = row[k]; });
+    return map;
+  }
+
+  function getField(map, candidates){
+    for(const c of candidates){
+      const v = map[normKey(c)];
+      if(v !== undefined && v !== null && v !== '') return v;
+    }
+    return null;
+  }
+
+  function num(v){
+    if(v === null || v === undefined || v === '') return null;
+    const n = Number(v);
+    return isNaN(n) ? null : n;
+  }
+  function round2(v){ return v==null ? null : Math.round(v*100)/100; }
+
+  function excelDateToISO(v){
+    if(v === null || v === undefined || v === '') return null;
+    let d = (v instanceof Date) ? v : new Date(v);
+    if(isNaN(d)) return null;
+    return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  }
+
+  function cleanEmpresa(raw){
+    const s = (raw||'').toString().trim().toUpperCase();
+    if(s.includes('SERBASE')) return 'SERBASE';
+    if(s.includes('CORN FOOD')) return 'CORN FOOD';
+    if(s.includes('AMGEZA')) return 'AMGEZA';
+    if(s.includes('BF FOOD')) return 'BF FOOD';
+    return s;
+  }
+
+  function pctFromRaw(v){
+    if(v === null) return 0;
+    const n = Number(v);
+    if(isNaN(n)) return 0;
+    return Math.round((n <= 1.5 ? n*100 : n) * 10) / 10;
+  }
+
+  const FIELD_MAP = {
+    socio:['SÓCIO','SOCIO'], cpf:['CPF'], cnpj:['CNPJ'], empresa:['EMPRESA'], banco:['BANCO'],
+    grupo:['GRUPO'], cota:['COTA'], bemVinculado:['BEM VINCULADO'], situacao:['SITUAÇÃO','SITUACAO'],
+    bemAlienado:['BEM ALIENADO'], diaVencimento:['DIA VENCIMENTO'],
+    parcelasPagas:['PARCELAS PAGAS'], parcelasTotais:['PARCELAS TOTAIS'], parcelasRestantes:['PARCELAS RESTANTES'],
+    andamento:['% ANDAMENTO','ANDAMENTO'],
+    cartaContemplacao:['VALOR DA CARTA CONTEMPLAÇÃO','VALOR DA CARTA CONTEMPLACAO'],
+    lanceEmbutido:['LANCE EMBUTIDO'], valorUtilizado:['VALOR UTILIZADOO','VALOR UTILIZADO'],
+    cartaInicial:['VALOR DA CARTA INICIAL'], valorPago:['VALOR PAGO'], valorPendente:['VALOR PENDENTE'],
+    cartaReajustada:['VALOR DA CARTA REAJUSTADA'], taxaAdm:['TAXA DE ADM','TAXA ADM'],
+    fundoReserva:['FUNDO DE RESERVA'], valorParcela:['VALOR PARCELA'],
+    creditoFundoReservaFinal:['CRÉDITO DE FUNDO DE RESERVA NO FINAL DO CONSÓRCIO','CREDITO DE FUNDO DE RESERVA NO FINAL DO CONSORCIO'],
+    finaliza:['FINALIZA O CONSÓRCIO','FINALIZA O CONSORCIO']
+  };
+
+  function parseSheetRows(json){
+    return json.map(raw => {
+      const map = buildLookup(raw);
+      const g = f => getField(map, FIELD_MAP[f]);
+
+      const grupo = String(Math.trunc(Number(g('grupo'))));
+      const cota = String(g('cota')).trim();
+      const parcelasTotais = Math.trunc(Number(g('parcelasTotais')));
+      const parcelasRestantes = Math.trunc(Number(g('parcelasRestantes')));
+      let parcelasPagas = num(g('parcelasPagas'));
+      parcelasPagas = parcelasPagas != null ? Math.trunc(parcelasPagas) : (parcelasTotais - parcelasRestantes);
+
+      const valorParcela = round2(Number(g('valorParcela')));
+      const valorPagoRaw = num(g('valorPago'));
+      let pagoNaoInformado = false, valorPago;
+      if(valorPagoRaw == null){
+        if(parcelasPagas === 0){ valorPago = 0; }
+        else { pagoNaoInformado = true; valorPago = 0; }
+      } else { valorPago = round2(valorPagoRaw); }
+
+      const valorPendenteRaw = num(g('valorPendente'));
+      let pendenteEstimado = false, valorPendente;
+      if(valorPendenteRaw == null){
+        valorPendente = round2(parcelasRestantes * valorParcela);
+        pendenteEstimado = true;
+      } else { valorPendente = round2(valorPendenteRaw); }
+
+      const situacao = (g('situacao')||'').toString().trim();
+      const statusFinanceiro = situacao === 'QUITADO' ? 'Quitado'
+        : (situacao.toUpperCase().includes('CANCEL') ? 'Cancelada' : 'Em dia');
+      const parcelaFinal = excelDateToISO(g('finaliza'));
+
+      const rec = {
+        id: grupo+'-'+cota, grupo, cota,
+        banco: (g('banco')||'').toString().trim(),
+        empresa: cleanEmpresa(g('empresa')),
+        socio: (g('socio')||'').toString().trim(),
+        bemVinculado: (g('bemVinculado')||'').toString().trim(),
+        bemAlienado: (g('bemAlienado')||'').toString().trim(),
+        situacao, diaVencimento: num(g('diaVencimento')),
+        parcelasPagas, parcelasTotais, parcelasRestantes,
+        andamento: pctFromRaw(g('andamento')),
+        valorParcela, valorPago, pagoNaoInformado, valorPendente, pendenteEstimado,
+        valorAtrasado:0, parcelaFinal, statusFinanceiro,
+        prioridade:'BAIXA', proximaAcao:'Acompanhar mensal',
+        cartaContemplacao: round2(num(g('cartaContemplacao'))),
+        lanceEmbutido: round2(num(g('lanceEmbutido'))),
+        valorUtilizado: round2(num(g('valorUtilizado'))),
+        cartaInicial: round2(num(g('cartaInicial'))),
+        cartaReajustada: round2(num(g('cartaReajustada'))),
+        taxaAdm: num(g('taxaAdm')), fundoReserva: num(g('fundoReserva')),
+        creditoFundoReservaFinal: round2(num(g('creditoFundoReservaFinal')))
+      };
+      if(situacao === 'NÃO CONTEMPLADO'){
+        ['cartaContemplacao','lanceEmbutido','valorUtilizado','cartaInicial','cartaReajustada','taxaAdm','fundoReserva','creditoFundoReservaFinal']
+          .forEach(k => rec[k] = null);
+      }
+      return rec;
+    }).filter(r => r.grupo && r.grupo !== 'NaN' && r.cota);
+  }
+
+  function refreshAll(){
+    populateFilters();
+    document.getElementById('searchInput').value = '';
+    document.getElementById('filterEmpresa').value = '';
+    document.getElementById('filterStatus').value = '';
+    renderKpis();
+    renderBens();
+    renderCarteira();
+    renderComposicao();
+    renderCronograma();
+    showDataStatus();
+  }
+
+  function showDataStatus(){
+    document.getElementById('dataStatus').textContent = usingImported
+      ? ('Dados importados em ' + LAST_UPDATE + ' · ' + consorcios.length + ' cota(s) · salvos neste navegador')
+      : ('Dados padrão (seed) · ' + LAST_UPDATE + ' · ' + consorcios.length + ' cota(s)');
+  }
+
+  let toastTimer = null;
+  function showToast(msg, isError){
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.toggle('error', !!isError);
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=> el.classList.remove('show'), 4200);
+  }
+
+  document.getElementById('fileImport').addEventListener('change', function(e){
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = function(evt){
+      try{
+        const data = new Uint8Array(evt.target.result);
+        const wb = XLSX.read(data, {type:'array', cellDates:true});
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(sheet, {defval:null});
+        const parsed = parseSheetRows(json);
+        if(!parsed.length) throw new Error('nenhuma linha reconhecida — confira os nomes das colunas.');
+        consorcios = parsed;
+        usingImported = true;
+        LAST_UPDATE = new Date().toLocaleDateString('pt-BR');
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(consorcios));
+        localStorage.setItem(STORAGE_DATE_KEY, new Date().toISOString());
+        document.getElementById('lastUpdate').textContent = LAST_UPDATE;
+        refreshAll();
+        showToast('Planilha importada: ' + consorcios.length + ' cota(s) atualizadas.');
+      }catch(err){
+        console.error(err);
+        showToast('Erro ao importar planilha: ' + err.message, true);
+      }
+      e.target.value = '';
+    };
+    reader.readAsArrayBuffer(file);
+  });
+
+  document.getElementById('btnReset').addEventListener('click', function(){
+    if(!confirm('Restaurar os dados padrão? Isso apaga a planilha importada salva neste navegador.')) return;
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(STORAGE_DATE_KEY);
+    location.reload();
+  });
+
+  /* =========================================================
      INIT
   ========================================================= */
+  try{
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if(saved){
+      const parsedSaved = JSON.parse(saved);
+      if(Array.isArray(parsedSaved) && parsedSaved.length){
+        consorcios = parsedSaved;
+        usingImported = true;
+        const savedDate = localStorage.getItem(STORAGE_DATE_KEY);
+        if(savedDate) LAST_UPDATE = new Date(savedDate).toLocaleDateString('pt-BR');
+      }
+    }
+  }catch(e){ console.warn('Não foi possível ler dados salvos localmente:', e); }
+
   document.getElementById('lastUpdate').textContent = LAST_UPDATE;
   populateFilters();
   renderKpis();
@@ -735,6 +1068,7 @@
   renderCarteira();
   renderComposicao();
   renderCronograma();
+  showDataStatus();
 
   document.getElementById('searchInput').addEventListener('input', renderCarteira);
   document.getElementById('filterEmpresa').addEventListener('change', renderCarteira);

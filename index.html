@@ -128,11 +128,10 @@
   .bem-icon.muted{color:var(--text-muted); background:var(--panel-2);}
   .bem-card{
     background:var(--panel); border:1px solid var(--border); border-radius:var(--radius);
-    transition:border-color .15s, box-shadow .2s;
+    transition:border-color .15s, transform .15s;
   }
   .bem-card:hover{border-color:var(--brand);}
-  .bem-card.expanded{box-shadow:0 16px 40px rgba(0,0,0,.35);}
-  .bem-card-head{padding:18px; display:flex; flex-direction:column; gap:12px; cursor:pointer;}
+  .bem-card-clickable{padding:18px; display:flex; flex-direction:column; gap:12px; cursor:pointer;}
   .bem-card .head{display:flex; align-items:center; gap:10px;}
   .bem-icon{
     width:34px; height:34px; border-radius:9px; background:var(--brand-soft-2);
@@ -141,8 +140,7 @@
   .bem-card .titles{line-height:1.25; flex:1;}
   .bem-card .titles .t{font-family:var(--font-display); font-weight:600; font-size:14.5px;}
   .bem-card .titles .s{font-size:11.5px; color:var(--text-muted);}
-  .bem-chevron{color:var(--text-faint); transition:transform .25s ease; flex-shrink:0;}
-  .bem-card.expanded .bem-chevron{transform:rotate(180deg); color:var(--brand-strong);}
+  .bem-chevron{color:var(--text-faint); flex-shrink:0;}
   .bem-bar{height:8px; border-radius:5px; background:var(--pendente); overflow:hidden;}
   .bem-bar > span{display:block; height:100%; background:linear-gradient(90deg,var(--brand),var(--brand-strong));}
   .bem-row{display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted);}
@@ -161,21 +159,22 @@
   .dot.amarelo{background:var(--warning); box-shadow:0 0 0 3px var(--warning-soft);}
   .dot.vermelho{background:var(--danger); box-shadow:0 0 0 3px var(--danger-soft);}
 
-  .bem-expanded{max-height:0; overflow:hidden; transition:max-height .38s ease;}
-  .bem-card.expanded .bem-expanded{max-height:50vh; overflow-y:auto;}
-  .bem-expanded-inner{padding:0 18px 20px; display:flex; flex-direction:column; gap:16px;}
-  .exp-section{background:var(--panel-2); border:1px solid var(--border-soft); border-radius:11px; padding:16px 17px;}
+  .bem-patrimonio-inline{
+    padding:14px 18px 18px; border-top:1px solid var(--border-soft); cursor:default;
+  }
+  .bem-patrimonio-inline .exp-section-title{margin-bottom:10px;}
+  .exp-section{background:var(--panel-2); border:1px solid var(--border-soft); border-radius:11px; padding:16px 17px; margin-bottom:16px;}
   .exp-section-title{
     display:flex; align-items:center; gap:8px; font-size:11.5px; text-transform:uppercase; letter-spacing:.06em;
     color:var(--brand-strong); font-weight:600; margin-bottom:12px;
   }
   .exp-section-title svg{opacity:.9;}
 
-  .patrimonio-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:14px;}
-  .patr-item .l{font-size:10.8px; color:var(--text-faint); text-transform:uppercase; letter-spacing:.04em; display:block; margin-bottom:6px;}
-  .patr-item b{font-family:var(--font-mono); font-size:15px; font-weight:600; color:var(--text);}
-  .patr-note{display:block; font-size:10.8px; color:var(--text-faint); margin-top:4px; font-family:var(--font-body);}
-  .patr-item.destaque{border-radius:9px; padding:10px 12px; margin:-10px -12px 0 0;}
+  .patrimonio-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:12px;}
+  .patr-item .l{font-size:10.5px; color:var(--text-faint); text-transform:uppercase; letter-spacing:.04em; display:block; margin-bottom:6px;}
+  .patr-item b{font-family:var(--font-mono); font-size:14px; font-weight:600; color:var(--text);}
+  .patr-note{display:block; font-size:10.5px; color:var(--text-faint); margin-top:4px; font-family:var(--font-body);}
+  .patr-item.destaque{border-radius:9px; padding:9px 11px; margin:-9px -11px 0 0;}
   .patr-item.destaque.positivo{background:var(--success-soft);}
   .patr-item.destaque.negativo{background:var(--danger-soft);}
   .patr-item.destaque.positivo b{color:var(--success);}
@@ -277,23 +276,26 @@
   }
   .overlay.open{opacity:1; pointer-events:auto;}
   .sheet{
-    position:fixed; top:0; right:0; height:100%; width:420px; max-width:92vw;
+    position:fixed; top:0; right:0; height:100%; width:50vw; min-width:480px; max-width:820px;
     background:var(--panel); border-left:1px solid var(--border);
-    transform:translateX(100%); transition:transform .25s ease; z-index:50;
+    transform:translateX(100%); transition:transform .3s ease; z-index:50;
     display:flex; flex-direction:column; box-shadow:-24px 0 60px rgba(0,0,0,.4);
   }
   .sheet.open{transform:translateX(0);}
-  .sheet-head{padding:20px 20px 16px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:flex-start; gap:10px;}
-  .sheet-head h3{font-family:var(--font-display); margin:0; font-size:17px; font-weight:600;}
-  .sheet-head p{margin:4px 0 0; font-size:12px; color:var(--text-muted);}
-  .sheet-close{background:var(--panel-2); border:1px solid var(--border); border-radius:8px; width:30px; height:30px; display:flex; align-items:center; justify-content:center; color:var(--text-muted); cursor:pointer; flex-shrink:0;}
+  .sheet-head{padding:24px 28px 18px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:flex-start; gap:10px;}
+  .sheet-head h3{font-family:var(--font-display); margin:0; font-size:19px; font-weight:600;}
+  .sheet-head p{margin:4px 0 0; font-size:12.5px; color:var(--text-muted);}
+  .sheet-close{background:var(--panel-2); border:1px solid var(--border); border-radius:8px; width:32px; height:32px; display:flex; align-items:center; justify-content:center; color:var(--text-muted); cursor:pointer; flex-shrink:0;}
   .sheet-close:hover{color:var(--text); border-color:var(--brand);}
-  .sheet-body{padding:18px 20px 28px; overflow-y:auto; flex:1;}
-  .sheet-kpis{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:20px;}
-  .sheet-kpi{background:var(--panel-2); border:1px solid var(--border-soft); border-radius:10px; padding:12px 13px;}
-  .sheet-kpi .l{font-size:10.8px; color:var(--text-faint); text-transform:uppercase; letter-spacing:.04em;}
-  .sheet-kpi .v{font-family:var(--font-mono); font-size:15px; font-weight:600; margin-top:5px;}
-  .sheet-section-title{font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--text-faint); margin:22px 0 10px;}
+  .sheet-body{padding:22px 28px 32px; overflow-y:auto; flex:1;}
+  .sheet-kpis{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:22px;}
+  .sheet-kpi{background:var(--panel-2); border:1px solid var(--border-soft); border-radius:10px; padding:14px 15px;}
+  .sheet-kpi .l{font-size:11px; color:var(--text-faint); text-transform:uppercase; letter-spacing:.04em;}
+  .sheet-kpi .v{font-family:var(--font-mono); font-size:16px; font-weight:600; margin-top:6px;}
+  .sheet-section-title{font-size:12.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--text-faint); margin:24px 0 12px;}
+  @media (max-width:900px){
+    .sheet{width:100vw; min-width:0; max-width:100vw;}
+  }
   .cota-card{
     background:var(--panel-2); border:1px solid var(--border-soft); border-radius:10px; padding:12px 14px; margin-bottom:8px; cursor:pointer;
   }
@@ -639,8 +641,6 @@
      RENDER: Bens
   ========================================================= */
   let bensCache = [];
-  let expandedBens = new Set();
-
   function buildResumoFinanceiro(b, venc){
     const vencHtml = venc
       ? `<span class="dot ${venc.cor}"></span> ${fmtDate(venc.data)} &middot; ${brl(venc.valor)}`
@@ -677,6 +677,9 @@
     `).join('');
   }
 
+  // Patrimônio agora fica direto no card (sem precisar expandir/abrir o
+  // drawer) — só a interação com o input de FIPE precisa parar de
+  // propagar o clique pro card (senão abriria o drawer sem querer).
   function buildPatrimonioSection(b){
     const info = fipeData[b.nome] || {valor:null, veiculo:''};
     const valorUtilizadoTotal = b.cotas.reduce((a,c)=>a+(c.valorUtilizado||0),0);
@@ -729,14 +732,12 @@
     bensCache = computeBens(visiveis());
     document.getElementById('bensGrid').innerHTML = bensCache.map((b,i)=>{
       const venc = proximoVencimento(b.cotas);
-      const isExpanded = expandedBens.has(b.nome);
       const vencCompactHtml = venc
         ? `<span class="dot ${venc.cor}"></span><span>Próximo vencimento</span><span class="venc-value">${fmtDate(venc.data)} &middot; ${brl(venc.valor)}</span>`
         : `<span>Próximo vencimento</span><span class="venc-value">—</span>`;
-      const cartaCotas = b.cotas.filter(c=>c.cartaInicial != null);
       return `
-      <div class="bem-card ${isExpanded?'expanded':''}" data-idx="${i}">
-        <div class="bem-card-head" data-toggle="${i}">
+      <div class="bem-card" data-idx="${i}">
+        <div class="bem-card-clickable" data-open="${i}">
           <div class="head">
             <div class="bem-icon">${b.nome.includes('CAMINHÃO') ? ICON.truck : ICON.van}</div>
             <div class="titles">
@@ -751,46 +752,18 @@
           <div class="bem-vencimento">${vencCompactHtml}</div>
           <div class="bem-foot">
             <span class="bem-pct">${pct(b.pctPago)} pago</span>
-            <span class="ver-painel">${isExpanded?'Ver menos':'Ver detalhes'} ${ICON.chevron}</span>
+            <span class="ver-painel">Ver detalhes ${ICON.chevron}</span>
           </div>
         </div>
-        <div class="bem-expanded">
-          <div class="bem-expanded-inner">
-            <div class="exp-section">
-              <div class="exp-section-title">${ICON.wallet} Resumo Financeiro</div>
-              ${buildResumoFinanceiro(b, venc)}
-            </div>
-            <div class="exp-section">
-              <div class="exp-section-title">${ICON.card} Dados da Carta</div>
-              ${cartaCotas.length ? buildCartaSection(cartaCotas, false) : '<p style="color:var(--text-faint); font-size:12.5px; margin:0;">Sem dados de carta de crédito para essas cotas.</p>'}
-            </div>
-            <div class="exp-section">
-              <div class="exp-section-title">${ICON.list} Parcelas</div>
-              ${buildParcelasSection(b.cotas)}
-            </div>
-            <div class="exp-section">
-              <div class="exp-section-title">${ICON.chart} Patrimônio</div>
-              ${buildPatrimonioSection(b)}
-            </div>
-            <div class="exp-section">
-              <div class="exp-section-title">${ICON.history} Histórico</div>
-              ${buildHistoricoSection(b)}
-            </div>
-          </div>
+        <div class="bem-patrimonio-inline">
+          <div class="exp-section-title">${ICON.chart} Patrimônio</div>
+          ${buildPatrimonioSection(b)}
         </div>
       </div>`;
     }).join('');
 
-    document.querySelectorAll('.bem-card-head').forEach(el=>{
-      el.addEventListener('click', ()=>{
-        const b = bensCache[Number(el.dataset.toggle)];
-        if(expandedBens.has(b.nome)) expandedBens.delete(b.nome);
-        else expandedBens.add(b.nome);
-        renderBens();
-      });
-    });
-    document.querySelectorAll('#bensGrid .cota-card').forEach(el=>{
-      el.addEventListener('click', ()=> el.classList.toggle('expanded'));
+    document.querySelectorAll('.bem-card-clickable').forEach(el=>{
+      el.addEventListener('click', ()=> openBemSheet(bensCache[Number(el.dataset.open)]));
     });
     document.querySelectorAll('.fipe-input').forEach(el=>{
       el.addEventListener('click', e => e.stopPropagation());
@@ -802,6 +775,37 @@
         renderBens();
       });
     });
+  }
+
+  function openBemSheet(bem){
+    document.getElementById('sheetTitle').textContent = bem.nome;
+    document.getElementById('sheetSubtitle').textContent = bem.empresa + ' · ' + bem.cotas.length + ' cota(s)';
+    const venc = proximoVencimento(bem.cotas);
+    const cartaCotas = bem.cotas.filter(c=>c.cartaInicial != null);
+
+    document.getElementById('sheetBody').innerHTML = `
+      <div class="exp-section">
+        <div class="exp-section-title">${ICON.wallet} Resumo Financeiro</div>
+        ${buildResumoFinanceiro(bem, venc)}
+      </div>
+      <div class="exp-section">
+        <div class="exp-section-title">${ICON.card} Dados da Carta</div>
+        ${cartaCotas.length ? buildCartaSection(cartaCotas, false) : '<p style="color:var(--text-faint); font-size:12.5px; margin:0;">Sem dados de carta de crédito para essas cotas.</p>'}
+      </div>
+      <div class="exp-section">
+        <div class="exp-section-title">${ICON.list} Parcelas</div>
+        ${buildParcelasSection(bem.cotas)}
+      </div>
+      <div class="exp-section">
+        <div class="exp-section-title">${ICON.history} Histórico</div>
+        ${buildHistoricoSection(bem)}
+      </div>
+    `;
+    document.querySelectorAll('#sheetBody .cota-card').forEach(el=>{
+      el.addEventListener('click', ()=> el.classList.toggle('expanded'));
+    });
+    overlay.classList.add('open');
+    sheet.classList.add('open');
   }
 
   /* =========================================================

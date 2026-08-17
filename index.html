@@ -517,17 +517,15 @@
 
   /* =========================================================
      FIPE (por bem alienado) — editável, persistido no navegador.
-     "Renault Master Furgão L3 Diesel 2024/2025" é a referência da
-     Van Fábrica (nome bate com "furgão de fábrica"); Van Vespa e
-     Caminhão Vespa ficam editáveis sem valor padrão, exceto o nome
-     de referência do caminhão (Volkswagen 10.160), que a usuária
-     informou explicitamente.
+     Van Fábrica e Van Vespa: Renault Master Furgão L3 Diesel
+     2024/2025, R$ 218.562,00. Caminhão Vespa: Volkswagen 10.160
+     4x2 2017/2018, R$ 226.000,00. Confirmado pela usuária.
   ========================================================= */
   const FIPE_STORAGE_KEY = 'vespaConsorcio.fipe.v1';
   let fipeData = {
     'VAN FÁBRICA': {valor: 218562.00, veiculo: 'Renault Master Furgão L3 Diesel 2024/2025'},
-    'VAN VESPA': {valor: null, veiculo: ''},
-    'CAMINHÃO VESPA': {valor: null, veiculo: 'Volkswagen 10.160 4x2 2017/2018'}
+    'VAN VESPA': {valor: 218562.00, veiculo: 'Renault Master Furgão L3 Diesel 2024/2025'},
+    'CAMINHÃO VESPA': {valor: 226000.00, veiculo: 'Volkswagen 10.160 4x2 2017/2018'}
   };
   try{
     const savedFipe = localStorage.getItem(FIPE_STORAGE_KEY);

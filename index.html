@@ -179,6 +179,10 @@
   .patr-item.destaque.negativo{background:var(--danger-soft);}
   .patr-item.destaque.positivo b{color:var(--success);}
   .patr-item.destaque.negativo b{color:var(--danger);}
+  .patr-item.clickable{cursor:pointer; border-radius:9px; padding:9px 11px; margin:-9px -11px 0 0; transition:background .15s;}
+  .patr-item.clickable:hover{background:var(--bg-soft, rgba(255,255,255,.04));}
+  .patr-item.clickable .patr-note{color:var(--brand-strong); display:inline-flex; align-items:center; gap:2px;}
+  .patr-item.clickable .patr-note svg{width:11px; height:11px;}
   .patr-pct{display:block; font-family:var(--font-mono); font-size:11.5px; margin-top:3px;}
   .fipe-edit{display:flex; align-items:center; gap:5px; background:var(--panel); border:1px solid var(--border); border-radius:7px; padding:5px 9px; margin-top:2px;}
   .fipe-edit .prefix{font-family:var(--font-mono); font-size:12px; color:var(--text-faint);}
@@ -532,6 +536,28 @@
     }
   }catch(e){ console.warn('Não foi possível ler FIPE salvo localmente:', e); }
 
+  /* =========================================================
+     HISTÓRICO DE PARCELA MENSAL (por bem alienado)
+     Registro manual dos eventos que mudaram o valor total da
+     parcela mensal de cada veículo (reajustes de parcela e
+     quitações de cotas) — alimentado conforme os ajustes
+     aplicados nas conversas com a Giovana.
+  ========================================================= */
+  const historicoParcela = {
+    'VAN FÁBRICA': [
+      {mes:'Até nov/2026', valor:5124.24, nota:'Valor antes do reajuste de parcela'},
+      {mes:'Dez/2026', valor:5306.68, nota:'Reajuste de parcela aplicado (Santander)'}
+    ],
+    'VAN VESPA': [
+      {mes:'Out/2026', valor:3605.40, nota:'Cota 1001 ainda ativa'},
+      {mes:'Nov/2026', valor:3005.04, nota:'Cota 1001 quitada (34/34 parcelas)'},
+      {mes:'Dez/2026', valor:3211.32, nota:'Reajuste de parcela aplicado (Santander)'}
+    ],
+    'CAMINHÃO VESPA': [
+      {mes:'Dez/2026', valor:3740.54, nota:'Sem alterações registradas'}
+    ]
+  };
+
   function parseMoneyInput(v){
     if(v == null) return null;
     const cleaned = v.toString().trim().replace(/[R$\s]/g,'').replace(/\./g,'').replace(',', '.');
@@ -706,6 +732,11 @@
           <span class="l">Diferença</span>
           <b style="color:var(--text-faint); font-size:12.5px; font-weight:400;">preencha o FIPE para comparar</b>
         </div>`}
+        <div class="patr-item clickable" data-parcela-bem="${b.nome}">
+          <span class="l">Parcela atual</span>
+          <b style="color:var(--brand-strong)">${brl(b.parcelaMensal)}</b>
+          <span class="patr-note">Ver histórico ${ICON.chevron}</span>
+        </div>
       </div>
     `;
   }
@@ -770,6 +801,13 @@
         renderBens();
       });
     });
+    document.querySelectorAll('.patr-item.clickable[data-parcela-bem]').forEach(el=>{
+      el.addEventListener('click', e=>{
+        e.stopPropagation();
+        const bem = bensCache.find(b=>b.nome === el.dataset.parcelaBem);
+        if(bem) openHistoricoParcelaSheet(bem);
+      });
+    });
   }
 
   function openBemSheet(bem){
@@ -799,6 +837,42 @@
     document.querySelectorAll('#sheetBody .cota-card').forEach(el=>{
       el.addEventListener('click', ()=> el.classList.toggle('expanded'));
     });
+    overlay.classList.add('open');
+    sheet.classList.add('open');
+  }
+
+  function openHistoricoParcelaSheet(bem){
+    document.getElementById('sheetTitle').textContent = 'Histórico de Parcela';
+    document.getElementById('sheetSubtitle').textContent = bem.nome + ' · ' + bem.empresa;
+
+    const historico = historicoParcela[bem.nome] || [];
+    const itemsHtml = historico.length ? historico.map((h,i)=>{
+      const anterior = historico[i-1];
+      let variacaoHtml = '';
+      if(anterior){
+        const diff = h.valor - anterior.valor;
+        const diffPct = anterior.valor ? (diff/anterior.valor*100) : 0;
+        const cor = diff === 0 ? 'var(--text-faint)' : (diff > 0 ? 'var(--danger)' : 'var(--success)');
+        const seta = diff === 0 ? '—' : (diff > 0 ? '▲' : '▼');
+        variacaoHtml = `<span style="color:${cor}; font-family:var(--font-mono); font-size:11.5px;">${seta} ${diff===0?'sem variação':(brl(Math.abs(diff)) + ' (' + Math.abs(diffPct).toFixed(1) + '%)')}</span>`;
+      }
+      return `
+        <div class="tl-item">
+          <div class="tl-head">
+            <span class="g">${h.mes}</span>
+            <span class="date">${brl(h.valor)}</span>
+          </div>
+          <div class="tl-sub">${h.nota}${variacaoHtml ? ' &middot; ' : ''}${variacaoHtml}</div>
+        </div>`;
+    }).join('') : '<p style="color:var(--text-faint); font-size:12.5px;">Sem histórico registrado para este veículo ainda.</p>';
+
+    document.getElementById('sheetBody').innerHTML = `
+      <div class="sheet-kpis">
+        <div class="sheet-kpi" style="grid-column:1 / -1"><div class="l">Parcela mensal atual (soma das cotas em dia)</div><div class="v" style="color:var(--brand-strong)">${brl(bem.parcelaMensal)}</div></div>
+      </div>
+      <div class="sheet-section-title">Evolução mês a mês</div>
+      <div class="timeline">${itemsHtml}</div>
+    `;
     overlay.classList.add('open');
     sheet.classList.add('open');
   }
